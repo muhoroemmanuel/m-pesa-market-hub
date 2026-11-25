@@ -8,6 +8,13 @@
       "when": 1795578520677,
       "tag": "0000_accounts_roles_and_seller_products",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795578751013,
+      "tag": "0001_restrict_product_image_reads",
+      "breakpoints": true
     }
   ]
 }
