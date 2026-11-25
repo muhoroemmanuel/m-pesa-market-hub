@@ -1,8 +1,12 @@
 # Current roadmap
 
-- [ ] Add secure login, signup, recovery, sign-out, and account settings.
-- [ ] Add cloud profiles and role-based shopper/seller access.
-- [ ] Add seller-owned product create, read, update, and delete with image storage.
-- [ ] Show approved cloud products in the shop.
-- [ ] Test account and seller workflows on desktop and mobile.
-- [ ] Later: delivery and admin role workflows (intentionally deferred by the user); admin will grant seller access and approval.
+- [x] Add secure login, signup, recovery, sign-out, and account settings.
+- [x] Add cloud profiles and role-based shopper/seller access.
+- [x] Add seller-owned product create, read, update, and delete with image storage.
+- [x] Show approved cloud products in the shop.
+- [ ] Add a dedicated seller registration form with shop, product, location, contact, and registration details.
+- [ ] Add application statuses and prevent all product changes until admin approval.
+- [ ] Add a secure admin seller review queue with approve/reject decisions and feedback.
+- [ ] Grant the first administrator access once the account email is confirmed.
+- [ ] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
+- [ ] Later: delivery and remaining admin order/rider workflows; M-Pesa remains simulated.
