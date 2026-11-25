@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { BadgeCheck, CheckCircle2, Minus, Plus, Search, ShoppingCart, Smartphone, Star, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { CATEGORIES, DELIVERY_FEE, logTxn, placeOrder, useStore, type Product } from "@/lib/store";
@@ -12,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Timeline } from "@/components/soko/Timeline";
 import { cn } from "@/lib/utils";
+import { getPublicCatalog } from "@/lib/catalog.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,8 +22,11 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Discover gadgets, crafts, groceries and beauty from Kenyan sellers. Pay with M-Pesa, track delivery live." },
       { property: "og:title", content: "Soko — Shop Kenyan sellers, pay with M-Pesa" },
       { property: "og:description", content: "Discover products from Kenyan sellers and pay with M-Pesa." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData({ queryKey: ["catalog"], queryFn: () => getPublicCatalog() }),
   component: Storefront,
 });
 
@@ -29,8 +34,9 @@ type Cart = Record<string, number>;
 type Phase = "form" | "pending" | "success" | "failed";
 
 function Storefront() {
-  const products = useStore((s) => s.products);
-  const sellers = useStore((s) => s.sellers);
+  const { data: catalog } = useSuspenseQuery({ queryKey: ["catalog"], queryFn: () => getPublicCatalog() });
+  const products = catalog.products;
+  const sellers = catalog.sellers;
   const orders = useStore((s) => s.orders);
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
@@ -66,7 +72,7 @@ function Storefront() {
     const total = subtotal + DELIVERY_FEE;
     const res = await stkPush(phone, total, "SOKO");
     if (res.ok) {
-      const o = placeOrder({ customer: form.name.trim(), phone, location: form.location.trim(), cart: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt! });
+      const o = placeOrder({ customer: form.name.trim(), phone, location: form.location.trim(), cart: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt!, catalog: products });
       logTxn({ id: res.checkoutRequestId, phone, amount: total, status: "success", receipt: res.receipt, orderId: o.id, at: Date.now(), message: res.message });
       setOrderId(o.id); setCart({}); setPhase("success");
     } else {

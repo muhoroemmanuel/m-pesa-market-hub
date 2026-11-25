@@ -107,8 +107,9 @@ export function resetDemo() { state = hydrateSeed(seed()); emit(); }
 export const DELIVERY_FEE = 200;
 export function logTxn(t: Txn) { setState((s) => ({ ...s, txns: [t, ...s.txns] })); }
 
-export function placeOrder(input: { customer: string; phone: string; location: string; cart: { productId: string; qty: number }[]; receipt: string }): Order {
-  const items: OrderItem[] = input.cart.map((c) => { const p = state.products.find((x) => x.id === c.productId)!; return { productId: p.id, name: p.name, price: p.price, qty: c.qty, sellerId: p.sellerId, ready: false }; });
+export function placeOrder(input: { customer: string; phone: string; location: string; cart: { productId: string; qty: number }[]; receipt: string; catalog?: Product[] }): Order {
+  const catalog = input.catalog ?? state.products;
+  const items: OrderItem[] = input.cart.map((c) => { const p = catalog.find((x) => x.id === c.productId); if (!p) throw new Error(`Product ${c.productId} is no longer available`); return { productId: p.id, name: p.name, price: p.price, qty: c.qty, sellerId: p.sellerId, ready: false }; });
   const total = items.reduce((a, i) => a + i.price * i.qty, 0) + DELIVERY_FEE;
   const at = Date.now();
   const id = "SK-" + String(Date.now()).slice(-5);
