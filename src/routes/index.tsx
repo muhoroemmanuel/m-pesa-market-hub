@@ -90,7 +90,7 @@ function Storefront() {
           <h1 className="mt-4 text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl">Shop Kenya's best sellers, <span className="text-gold">delivered.</span></h1>
           <p className="mt-4 max-w-md text-primary-foreground/80">From Nairobi gadgets to Maasai crafts and Nyeri coffee. Pay in seconds, track your rider live.</p>
           <div className="mt-6 flex flex-wrap gap-3 text-sm">
-            <span className="flex items-center gap-1.5"><Truck className="size-4 text-gold" /> Same-day in Nairobi</span>
+            <span className="flex items-center gap-1.5"><Truck className="size-4 text-gold" /> Same-day in Thika</span>
             <span className="flex items-center gap-1.5"><BadgeCheck className="size-4 text-gold" /> Verified sellers</span>
           </div>
         </div>
