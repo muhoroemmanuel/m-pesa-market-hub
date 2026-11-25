@@ -22,6 +22,20 @@
       "when": 1795583868991,
       "tag": "0002_seller_applications_and_admin_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795584641449,
+      "tag": "0003_fix_product_image_folder_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795584703141,
+      "tag": "0004_preserve_seller_type_and_lock_registration",
+      "breakpoints": true
     }
   ]
 }

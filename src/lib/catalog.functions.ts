@@ -6,7 +6,7 @@ import type { Product, Seller } from "@/lib/store";
 import {
   canManageProducts,
   productMutationSchema,
-  sellerApplicationPayloadSchema,
+  sellerApplicationSchema,
   sellerDetailsSchema,
   sellerReviewSchema,
 } from "@/lib/catalog-schema";
@@ -22,6 +22,7 @@ export type SellerApplication = Seller & {
   description: string;
   productsOffered: string;
   registrationNumber: string;
+  businessType: "business" | "sole_trader";
   phone: string;
   status: SellerApplicationStatus;
   rejectionReason: string | null;
@@ -82,6 +83,7 @@ function mapApplication(row: SellerRow): SellerApplication {
     description: row.description,
     productsOffered: row.products_offered,
     registrationNumber: row.registration_number,
+    businessType: row.seller_type === "sole_trader" ? "sole_trader" : "business",
     phone: row.phone,
     status,
     rejectionReason: row.rejection_reason,
@@ -156,7 +158,7 @@ export const getSellerWorkspace = createServerFn({ method: "GET" })
 
 export const submitSellerApplication = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(sellerApplicationPayloadSchema)
+  .inputValidator(sellerApplicationSchema)
   .handler(async ({ data, context }) => {
     const { data: sellerId, error } = await context.supabase.rpc("submit_seller_application", {
       p_name: data.name,
@@ -165,6 +167,7 @@ export const submitSellerApplication = createServerFn({ method: "POST" })
       p_products_offered: data.productsOffered,
       p_registration_number: data.registrationNumber,
       p_phone: data.phone,
+      p_business_type: data.businessType,
     });
     if (error || !sellerId) throw new Error("Your application could not be submitted. Please review your details and try again.");
     return { id: sellerId };

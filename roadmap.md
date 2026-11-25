@@ -4,10 +4,10 @@
 - [x] Add cloud profiles and role-based shopper/seller access.
 - [x] Add seller-owned product create, read, update, and delete with image storage.
 - [x] Show approved cloud products in the shop.
-- [ ] Add a dedicated seller registration form with shop, product, location, contact, and registration details.
-- [ ] Allow sole traders to apply with a National ID or KRA PIN instead of a business registration number.
-- [ ] Add application statuses and prevent all product changes until admin approval.
-- [ ] Add a secure admin seller review queue with approve/reject decisions and feedback.
+- [x] Add a dedicated seller registration form with shop, product, location, contact, and registration details.
+- [x] Allow sole traders to apply with a National ID or KRA PIN instead of a business registration number.
+- [x] Add application statuses and prevent all product changes until admin approval.
+- [x] Add a secure admin seller review queue with approve/reject decisions and feedback.
 - [ ] Grant the first administrator access once the account email is confirmed.
-- [ ] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
+- [x] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
 - [ ] Later: delivery and remaining admin order/rider workflows; M-Pesa remains simulated.

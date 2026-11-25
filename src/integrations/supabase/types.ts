@@ -106,6 +106,7 @@ export type Database = {
           rejection_reason: string | null
           reviewed_at: string | null
           reviewed_by: string | null
+          seller_type: string
           status: string
           submitted_at: string
           updated_at: string
@@ -125,6 +126,7 @@ export type Database = {
           rejection_reason?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          seller_type?: string
           status?: string
           submitted_at?: string
           updated_at?: string
@@ -144,6 +146,7 @@ export type Database = {
           rejection_reason?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          seller_type?: string
           status?: string
           submitted_at?: string
           updated_at?: string
@@ -193,17 +196,30 @@ export type Database = {
         Args: { p_decision: string; p_reason?: string; p_seller_id: string }
         Returns: undefined
       }
-      submit_seller_application: {
-        Args: {
-          p_description: string
-          p_location: string
-          p_name: string
-          p_phone: string
-          p_products_offered: string
-          p_registration_number: string
-        }
-        Returns: string
-      }
+      submit_seller_application:
+        | {
+            Args: {
+              p_description: string
+              p_location: string
+              p_name: string
+              p_phone: string
+              p_products_offered: string
+              p_registration_number: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_business_type: string
+              p_description: string
+              p_location: string
+              p_name: string
+              p_phone: string
+              p_products_offered: string
+              p_registration_number: string
+            }
+            Returns: string
+          }
     }
     Enums: {
       app_role: "shopper" | "seller" | "delivery" | "admin"

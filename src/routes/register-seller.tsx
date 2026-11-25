@@ -70,7 +70,7 @@ function RegisterSellerPage() {
     if (workspace?.status === "rejected") {
       const seller = workspace.seller;
       setForm({
-        businessType: "business",
+        businessType: seller.businessType,
         name: seller.name,
         location: seller.location,
         phone: seller.phone,
@@ -86,8 +86,7 @@ function RegisterSellerPage() {
   };
 
   const sendApplication = async (values: SellerApplicationInput) => {
-    const { businessType: _businessType, ...payload } = values;
-    await submitFn({ data: payload });
+    await submitFn({ data: values });
     sessionStorage.removeItem(DRAFT_KEY);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["seller-workspace"] }),
