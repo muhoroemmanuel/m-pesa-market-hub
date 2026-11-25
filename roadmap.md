@@ -8,6 +8,7 @@
 - [x] Allow sole traders to apply with a National ID or KRA PIN instead of a business registration number.
 - [x] Add application statuses and prevent all product changes until admin approval.
 - [x] Add a secure admin seller review queue with approve/reject decisions and feedback.
-- [ ] Grant the first administrator access once the account email is confirmed.
+- [x] Grant the first administrator access once the account email is confirmed.
+- [x] Create a dedicated demo administrator account and verify email/password login and Admin access.
 - [x] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
 - [ ] Later: delivery and remaining admin order/rider workflows; M-Pesa remains simulated.
