@@ -30,5 +30,5 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- All marketplace state lives in `src/lib/store.ts` (external store + localStorage) so every panel shares one order pipeline; no backend yet.
+- Lovable Cloud is enabled for auth, database, storage, and server functions; marketplace state still lives in `src/lib/store.ts` (external store + localStorage) until a requested migration moves each workflow to Cloud.
 - M-Pesa calls go only through `src/lib/mpesa.ts`; swap its simulated STK Push for a Daraja server function to go live.
