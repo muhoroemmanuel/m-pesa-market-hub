@@ -90,7 +90,7 @@ function AccountPage() {
             <section className="rounded-2xl border bg-card p-5 shadow-card">
               <div className="flex items-center gap-3"><ShieldCheck className="size-6 text-primary" /><div><h2 className="font-semibold">Account access</h2><p className="text-sm text-muted-foreground">Roles are verified on the server.</p></div></div>
               <div className="mt-4 flex flex-wrap gap-2">{roles.map((role) => <span key={role} className="rounded-full bg-accent px-3 py-1 text-xs font-bold capitalize text-accent-foreground">{role}</span>)}</div>
-              {roles.includes("seller") ? <Button asChild variant="outline" className="mt-4 w-full rounded-full"><Link to="/seller">Open seller workspace</Link></Button> : <p className="mt-4 rounded-xl bg-muted p-3 text-sm text-muted-foreground">Seller access is approved separately. Your shopping account is ready to use.</p>}
+              {roles.includes("seller") ? <Button asChild variant="outline" className="mt-4 w-full rounded-full"><Link to="/seller">Open seller workspace</Link></Button> : <div className="mt-4 rounded-xl bg-muted p-3"><p className="text-sm text-muted-foreground">Want to sell? Submit your shop details for administrator approval.</p><Button asChild variant="outline" className="mt-3 w-full rounded-full"><Link to="/register-seller">Register as Seller</Link></Button></div>}
             </section>
 
             <section className="rounded-2xl border bg-card p-5 shadow-card">

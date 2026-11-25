@@ -15,6 +15,13 @@
       "when": 1795578751013,
       "tag": "0001_restrict_product_image_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795583868991,
+      "tag": "0002_seller_applications_and_admin_approval",
+      "breakpoints": true
     }
   ]
 }

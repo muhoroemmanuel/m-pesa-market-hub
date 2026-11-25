@@ -95,30 +95,57 @@ export type Database = {
         Row: {
           approved: boolean
           created_at: string
+          description: string
           id: string
           location: string
           name: string
           owner_user_id: string | null
+          phone: string
+          products_offered: string
+          registration_number: string
+          rejection_reason: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submitted_at: string
           updated_at: string
           verified: boolean
         }
         Insert: {
           approved?: boolean
           created_at?: string
+          description?: string
           id?: string
           location?: string
           name: string
           owner_user_id?: string | null
+          phone?: string
+          products_offered?: string
+          registration_number?: string
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
           updated_at?: string
           verified?: boolean
         }
         Update: {
           approved?: boolean
           created_at?: string
+          description?: string
           id?: string
           location?: string
           name?: string
           owner_user_id?: string | null
+          phone?: string
+          products_offered?: string
+          registration_number?: string
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
           updated_at?: string
           verified?: boolean
         }
@@ -161,6 +188,21 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      review_seller_application: {
+        Args: { p_decision: string; p_reason?: string; p_seller_id: string }
+        Returns: undefined
+      }
+      submit_seller_application: {
+        Args: {
+          p_description: string
+          p_location: string
+          p_name: string
+          p_phone: string
+          p_products_offered: string
+          p_registration_number: string
+        }
+        Returns: string
       }
     }
     Enums: {

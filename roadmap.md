@@ -5,6 +5,7 @@
 - [x] Add seller-owned product create, read, update, and delete with image storage.
 - [x] Show approved cloud products in the shop.
 - [ ] Add a dedicated seller registration form with shop, product, location, contact, and registration details.
+- [ ] Allow sole traders to apply with a National ID or KRA PIN instead of a business registration number.
 - [ ] Add application statuses and prevent all product changes until admin approval.
 - [ ] Add a secure admin seller review queue with approve/reject decisions and feedback.
 - [ ] Grant the first administrator access once the account email is confirmed.

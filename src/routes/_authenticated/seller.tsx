@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { CATEGORIES, markItemsReady, useStore } from "@/lib/store";
 import { kes, timeAgo } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
-import { deleteSellerProduct, getSellerWorkspace, saveSellerProduct, updateSellerDetails, type SellerProduct } from "@/lib/catalog.functions";
+import { deleteSellerProduct, getSellerWorkspace, saveSellerProduct, updateSellerDetails, type SellerApplication, type SellerProduct } from "@/lib/catalog.functions";
 import { productMutationSchema, sellerDetailsSchema, type ProductMutationInput } from "@/lib/catalog-schema";
 import { uploadProductImage } from "@/lib/product-images";
 import { Button } from "@/components/ui/button";
@@ -36,14 +36,14 @@ export const Route = createFileRoute("/_authenticated/seller")({
 });
 
 function SellerPanel() {
-  const { user, roles, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
   const fetchWorkspace = useServerFn(getSellerWorkspace);
   const { data: workspace, isLoading, error } = useQuery({
     queryKey: ["seller-workspace", user?.id],
     queryFn: () => fetchWorkspace(),
-    enabled: !!user && roles.includes("seller"),
+    enabled: !!user,
   });
   const allOrders = useStore((s) => s.orders);
   const [editing, setEditing] = useState<SellerProduct | null>(null);
@@ -52,8 +52,9 @@ function SellerPanel() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deleteFn = useServerFn(deleteSellerProduct);
 
-  if (authLoading || (roles.includes("seller") && isLoading)) return <div className="mx-auto max-w-7xl px-4 py-16"><LoaderCircle className="size-7 animate-spin text-primary" /><p className="mt-3 text-muted-foreground">Loading your seller workspace…</p></div>;
-  if (!roles.includes("seller") || workspace?.status === "pending") return <SellerAccessPending />;
+  if (authLoading || isLoading) return <div className="mx-auto max-w-7xl px-4 py-16"><LoaderCircle className="size-7 animate-spin text-primary" /><p className="mt-3 text-muted-foreground">Loading your seller workspace…</p></div>;
+  if (workspace?.status === "not_applied") return <SellerAccessPending />;
+  if (workspace && workspace.status !== "ready") return <SellerApplicationState workspace={workspace} />;
   if (error || workspace?.status !== "ready") return <div className="mx-auto max-w-2xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">We couldn't load your workspace</h1><p className="mt-2 text-muted-foreground">Check your connection and try again.</p><Button className="mt-5 rounded-full" onClick={() => void router.invalidate()}>Try again</Button></div>;
 
   const seller = workspace.seller;
@@ -97,8 +98,6 @@ function SellerPanel() {
           <Button className="rounded-full" onClick={() => setEditing(newProduct())}><Plus /> Product</Button>
         </div>
       </PanelHeader>
-      {!seller.approved && <div className="mb-5 rounded-2xl border border-gold bg-accent p-4 text-sm text-accent-foreground"><strong>Catalog approval pending.</strong> You can prepare products now; they will appear in the shop after approval.</div>}
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Revenue" value={kes(revenue)} icon={<Banknote className="size-4" />} />
         <Stat label="Orders" value={String(orders.length)} icon={<ShoppingBag className="size-4" />} />
@@ -144,7 +143,14 @@ function SellerPanel() {
 }
 
 function SellerAccessPending() {
-  return <div className="mx-auto max-w-2xl px-4 py-16 text-center"><span className="mx-auto grid size-16 place-items-center rounded-full bg-accent"><Package className="size-8 text-primary" /></span><h1 className="mt-5 text-3xl font-extrabold">Seller access is not assigned yet</h1><p className="mt-3 text-muted-foreground">Your account can shop on Soko. Once an authorised owner assigns your seller business, this workspace will appear here.</p><div className="mt-6 flex justify-center gap-3"><Button asChild className="rounded-full"><Link to="/">Continue shopping</Link></Button><Button asChild variant="outline" className="rounded-full"><Link to="/account">Account settings</Link></Button></div></div>;
+  return <div className="mx-auto max-w-2xl px-4 py-16 text-center"><span className="mx-auto grid size-16 place-items-center rounded-full bg-accent"><Package className="size-8 text-primary" /></span><h1 className="mt-5 text-3xl font-extrabold">Register your shop to start selling</h1><p className="mt-3 text-muted-foreground">Submit your shop, product, location, and registration details. An administrator must approve your application before product management opens.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild className="rounded-full"><Link to="/register-seller">Register as Seller</Link></Button><Button asChild variant="outline" className="rounded-full"><Link to="/">Continue shopping</Link></Button></div></div>;
+}
+
+function SellerApplicationState({ workspace }: { workspace: { status: "pending" | "rejected" | "suspended"; seller: SellerApplication; products: [] } }) {
+  const { status, seller } = workspace;
+  const title = status === "pending" ? "Your application is under review" : status === "rejected" ? "Your application needs changes" : "Your seller access is suspended";
+  const copy = status === "pending" ? "An administrator is reviewing your shop details. Product creation remains locked until approval." : status === "rejected" ? "Read the administrator's feedback, correct your details, and resubmit for review." : "Product management is locked. Please contact the marketplace administrator for another review.";
+  return <div className="mx-auto max-w-2xl px-4 py-16 text-center"><span className="mx-auto grid size-16 place-items-center rounded-full bg-accent"><Package className="size-8 text-primary" /></span><h1 className="mt-5 text-3xl font-extrabold">{title}</h1><p className="mt-3 text-muted-foreground">{copy}</p>{seller.rejectionReason && <p className="mt-5 rounded-2xl bg-destructive/10 p-4 text-left text-sm text-destructive"><strong>Admin feedback:</strong> {seller.rejectionReason}</p>}<div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild className="rounded-full"><Link to="/register-seller">{status === "rejected" ? "Correct application" : "View application"}</Link></Button><Button asChild variant="outline" className="rounded-full"><Link to="/">Continue shopping</Link></Button></div></div>;
 }
 
 function ProductDialog({ product, onClose, onSaved }: { product: SellerProduct; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -182,5 +188,5 @@ function BusinessDialog({ name, location, onClose, onSaved }: { name: string; lo
     catch (cause) { toast.error(cause instanceof Error ? cause.message : "Business details could not be saved"); }
     finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator in the later admin phase.</p><Button className="w-full rounded-full" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
+  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator. Product changes are blocked immediately if approval is suspended.</p><Button className="w-full rounded-full" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
 }

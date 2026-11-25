@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/auth")({
+  validateSearch: (search: Record<string, unknown>): { next?: "/register-seller" } => (
+    search["next"] === "/register-seller" ? { next: "/register-seller" } : {}
+  ),
   head: () => ({
     meta: [
       { title: "Sign in or create an account — Soko" },
@@ -28,6 +31,8 @@ type Mode = "signin" | "signup" | "forgot";
 function AuthPage() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
+  const destination = next === "/register-seller" ? "/register-seller" : "/";
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,11 +42,11 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState(false);
 
-  if (!loading && user) return <Navigate to="/" replace />;
+  if (!loading && user) return <Navigate to={destination} replace />;
 
   const social = async (provider: "google" | "lovable") => {
     setBusy(true); setError("");
-    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/auth` });
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/auth${next ? `?next=${encodeURIComponent(next)}` : ""}` });
     if (result.error) { setError("Social sign-in could not be started. Please try again."); setBusy(false); }
   };
 
@@ -61,7 +66,7 @@ function AuthPage() {
         if (password.length < 8) throw new Error("Use at least 8 characters for your password");
         const { data, error: signUpError } = await supabase.auth.signUp({
           email, password,
-          options: { data: { display_name: name.trim(), phone: phone.trim() }, emailRedirectTo: `${window.location.origin}/auth` },
+          options: { data: { display_name: name.trim(), phone: phone.trim() }, emailRedirectTo: `${window.location.origin}/auth${next ? `?next=${encodeURIComponent(next)}` : ""}` },
         });
         if (signUpError) throw signUpError;
         if (!data.session) { setConfirmation(true); return; }
@@ -69,7 +74,7 @@ function AuthPage() {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw new Error("Email or password is incorrect");
       }
-      await navigate({ to: "/" });
+      await navigate({ to: destination });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
     } finally {
@@ -132,6 +137,7 @@ function AuthPage() {
                 {mode === "signin" && <><button className="font-semibold text-primary" onClick={() => { setMode("forgot"); setError(""); }}>Forgot password?</button><p className="mt-3 text-muted-foreground">New to Soko? <button className="font-semibold text-primary" onClick={() => { setMode("signup"); setError(""); }}>Create an account</button></p></>}
                 {mode === "signup" && <p className="text-muted-foreground">Already registered? <button className="font-semibold text-primary" onClick={() => { setMode("signin"); setError(""); }}>Sign in</button></p>}
                 {mode === "forgot" && <button className="font-semibold text-primary" onClick={() => { setMode("signin"); setError(""); }}>Back to sign in</button>}
+                <p className="mt-4 border-t pt-4 text-muted-foreground">Want to sell on Soko? <Link to="/register-seller" className="font-semibold text-primary">Register as Seller</Link></p>
               </div>
             </>
           )}

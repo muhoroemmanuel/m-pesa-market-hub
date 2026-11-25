@@ -3,7 +3,13 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import type { Product, Seller } from "@/lib/store";
-import { productMutationSchema, sellerDetailsSchema } from "@/lib/catalog-schema";
+import {
+  canManageProducts,
+  productMutationSchema,
+  sellerApplicationPayloadSchema,
+  sellerDetailsSchema,
+  sellerReviewSchema,
+} from "@/lib/catalog-schema";
 
 type DbClient = SupabaseClient<Database>;
 type ProductRow = Database["public"]["Tables"]["products"]["Row"];
@@ -11,9 +17,21 @@ type SellerRow = Database["public"]["Tables"]["sellers"]["Row"];
 
 export type Catalog = { sellers: Seller[]; products: Product[] };
 export type SellerProduct = Product & { imagePath: string };
+export type SellerApplicationStatus = "pending" | "approved" | "rejected" | "suspended";
+export type SellerApplication = Seller & {
+  description: string;
+  productsOffered: string;
+  registrationNumber: string;
+  phone: string;
+  status: SellerApplicationStatus;
+  rejectionReason: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+};
 export type SellerWorkspace =
   | { status: "ready"; seller: Seller; products: SellerProduct[] }
-  | { status: "pending"; seller: null; products: [] };
+  | { status: "not_applied"; seller: null; products: [] }
+  | { status: "pending" | "rejected" | "suspended"; seller: SellerApplication; products: [] };
 
 function publicClient(url: string, key: string): DbClient {
   return createClient<Database>(url, key, {
@@ -55,13 +73,47 @@ function mapSeller(row: SellerRow): Seller {
   return { id: row.id, name: row.name, location: row.location, approved: row.approved, verified: row.verified };
 }
 
-async function ownedSeller(supabase: DbClient, userId: string): Promise<SellerRow | null> {
-  const { data: allowed, error: roleError } = await supabase.rpc("has_role", { _user_id: userId, _role: "seller" });
-  if (roleError) throw new Error("Could not verify seller access");
-  if (!allowed) return null;
+function mapApplication(row: SellerRow): SellerApplication {
+  const status: SellerApplicationStatus = ["pending", "approved", "rejected", "suspended"].includes(row.status)
+    ? row.status as SellerApplicationStatus
+    : "pending";
+  return {
+    ...mapSeller(row),
+    description: row.description,
+    productsOffered: row.products_offered,
+    registrationNumber: row.registration_number,
+    phone: row.phone,
+    status,
+    rejectionReason: row.rejection_reason,
+    submittedAt: row.submitted_at,
+    reviewedAt: row.reviewed_at,
+  };
+}
+
+async function sellerForOwner(supabase: DbClient, userId: string): Promise<SellerRow | null> {
   const { data, error } = await supabase.from("sellers").select("*").eq("owner_user_id", userId).maybeSingle();
-  if (error) throw new Error("Could not load the seller account");
+  if (error) throw new Error("Could not load the seller application");
   return data;
+}
+
+async function hasSellerRole(supabase: DbClient, userId: string) {
+  const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "seller" });
+  if (error) throw new Error("Could not verify seller access");
+  return data;
+}
+
+async function approvedOwnedSeller(supabase: DbClient, userId: string): Promise<SellerRow> {
+  const [seller, allowed] = await Promise.all([sellerForOwner(supabase, userId), hasSellerRole(supabase, userId)]);
+  if (!seller || !canManageProducts(seller.approved && seller.status === "approved", allowed)) {
+    throw new Error("Your seller application must be approved before managing products");
+  }
+  return seller;
+}
+
+async function requireAdmin(supabase: DbClient, userId: string) {
+  const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (error) throw new Error("Could not verify administrator access");
+  if (!data) throw new Error("Administrator access required");
 }
 
 export const getPublicCatalog = createServerFn({ method: "GET" }).handler(async (): Promise<Catalog> => {
@@ -84,8 +136,14 @@ export const getPublicCatalog = createServerFn({ method: "GET" }).handler(async 
 export const getSellerWorkspace = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<SellerWorkspace> => {
-    const seller = await ownedSeller(context.supabase, context.userId);
-    if (!seller) return { status: "pending", seller: null, products: [] };
+    const seller = await sellerForOwner(context.supabase, context.userId);
+    if (!seller) return { status: "not_applied", seller: null, products: [] };
+    const allowed = await hasSellerRole(context.supabase, context.userId);
+    if (!canManageProducts(seller.approved && seller.status === "approved", allowed)) {
+      const application = mapApplication(seller);
+      const status = application.status === "approved" ? "pending" : application.status;
+      return { status, seller: { ...application, status }, products: [] };
+    }
     const { data, error } = await context.supabase
       .from("products").select("*").eq("seller_id", seller.id).order("created_at", { ascending: false });
     if (error) throw new Error("Could not load your products");
@@ -96,12 +154,51 @@ export const getSellerWorkspace = createServerFn({ method: "GET" })
     };
   });
 
+export const submitSellerApplication = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(sellerApplicationPayloadSchema)
+  .handler(async ({ data, context }) => {
+    const { data: sellerId, error } = await context.supabase.rpc("submit_seller_application", {
+      p_name: data.name,
+      p_location: data.location,
+      p_description: data.description,
+      p_products_offered: data.productsOffered,
+      p_registration_number: data.registrationNumber,
+      p_phone: data.phone,
+    });
+    if (error || !sellerId) throw new Error("Your application could not be submitted. Please review your details and try again.");
+    return { id: sellerId };
+  });
+
+export const getAdminSellerApplications = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SellerApplication[]> => {
+    await requireAdmin(context.supabase, context.userId);
+    const { data, error } = await context.supabase.from("sellers").select("*")
+      .not("owner_user_id", "is", null).order("submitted_at", { ascending: false });
+    if (error) throw new Error("Could not load seller applications");
+    return data.map(mapApplication);
+  });
+
+export const reviewSellerApplication = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(sellerReviewSchema)
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context.supabase, context.userId);
+    const { error } = await context.supabase.rpc("review_seller_application", {
+      p_seller_id: data.sellerId,
+      p_decision: data.decision,
+      p_reason: data.reason,
+    });
+    if (error) throw new Error("The application review could not be saved");
+    return { ok: true as const };
+  });
+
 export const saveSellerProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(productMutationSchema)
   .handler(async ({ data, context }) => {
-    const seller = await ownedSeller(context.supabase, context.userId);
-    if (!seller) throw new Error("Seller access is required");
+    const seller = await approvedOwnedSeller(context.supabase, context.userId);
     const values = {
       seller_id: seller.id,
       name: data.name,
@@ -123,8 +220,7 @@ export const deleteSellerProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { id: string }) => ({ id: input.id.trim() }))
   .handler(async ({ data, context }) => {
-    const seller = await ownedSeller(context.supabase, context.userId);
-    if (!seller) throw new Error("Seller access is required");
+    const seller = await approvedOwnedSeller(context.supabase, context.userId);
     const { data: deleted, error } = await context.supabase
       .from("products").delete().eq("id", data.id).eq("seller_id", seller.id).select("id").maybeSingle();
     if (error) throw new Error("The product could not be deleted");
@@ -136,8 +232,7 @@ export const updateSellerDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(sellerDetailsSchema)
   .handler(async ({ data, context }) => {
-    const seller = await ownedSeller(context.supabase, context.userId);
-    if (!seller) throw new Error("Seller access is required");
+    const seller = await approvedOwnedSeller(context.supabase, context.userId);
     const { error } = await context.supabase
       .from("sellers").update({ name: data.name, location: data.location }).eq("id", seller.id).eq("owner_user_id", context.userId);
     if (error) throw new Error("Business details could not be saved");

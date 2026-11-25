@@ -25,4 +25,32 @@ export const sellerDetailsSchema = z.object({
   location: z.string().trim().min(2, "Add a business location").max(200),
 });
 
+export const sellerApplicationSchema = z.object({
+  businessType: z.enum(["business", "sole_trader"]),
+  name: z.string().trim().min(2, "Enter your shop or business name").max(120),
+  location: z.string().trim().min(2, "Add your shop location").max(200),
+  phone: z.string().trim().regex(/^[0-9+ ]{7,20}$/, "Enter a valid business phone number"),
+  registrationNumber: z.string().trim().min(3, "Enter your registration number, National ID, or KRA PIN").max(80)
+    .regex(/^[a-zA-Z0-9 .\/-]+$/, "Use only letters, numbers, spaces, dots, slashes, or hyphens"),
+  description: z.string().trim().min(20, "Describe your shop in at least 20 characters").max(2000),
+  productsOffered: z.string().trim().min(3, "List the products you sell").max(500),
+});
+
+export const sellerApplicationPayloadSchema = sellerApplicationSchema.omit({ businessType: true });
+
+export const sellerReviewSchema = z.object({
+  sellerId: z.string().trim().min(1).max(100),
+  decision: z.enum(["approved", "rejected", "suspended"]),
+  reason: z.string().trim().max(500, "Keep the reason under 500 characters").default(""),
+}).superRefine((value, context) => {
+  if (value.decision === "rejected" && value.reason.length < 3) {
+    context.addIssue({ code: "custom", path: ["reason"], message: "Explain why the application is rejected" });
+  }
+});
+
+export function canManageProducts(approved: boolean, hasSellerRole: boolean) {
+  return approved && hasSellerRole;
+}
+
+export type SellerApplicationInput = z.infer<typeof sellerApplicationSchema>;
 export type ProductMutationInput = z.infer<typeof productMutationSchema>;
