@@ -5,7 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Banknote, ImagePlus, LoaderCircle, Package, Pencil, Plus, Settings2, ShoppingBag, Trash2, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
-import { CATEGORIES, markItemsReady, useStore } from "@/lib/store";
+import { CATEGORIES } from "@/lib/store";
+import { listSellerOrders, markCloudItemsReady, useLiveTable } from "@/lib/orders";
 import { kes, timeAgo } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
 import { deleteSellerProduct, getSellerWorkspace, saveSellerProduct, updateSellerDetails, type SellerApplication, type SellerProduct } from "@/lib/catalog.functions";
@@ -45,7 +46,13 @@ function SellerPanel() {
     queryFn: () => fetchWorkspace(),
     enabled: !!user,
   });
-  const allOrders = useStore((s) => s.orders);
+  const readySellerId = workspace?.status === "ready" ? workspace.seller.id : null;
+  const { data: allOrders = [] } = useQuery({ queryKey: ["seller-orders", readySellerId], queryFn: () => listSellerOrders(readySellerId!), enabled: !!readySellerId });
+  useLiveTable("notifications", user ? `user_id=eq.${user.id}` : null, [["seller-orders", readySellerId]]);
+  const markReady = async (orderId: string) => {
+    try { await markCloudItemsReady(orderId); toast.success(`${orderId} ready for pickup`); await queryClient.invalidateQueries({ queryKey: ["seller-orders"] }); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not update order"); }
+  };
   const [editing, setEditing] = useState<SellerProduct | null>(null);
   const [deleting, setDeleting] = useState<SellerProduct | null>(null);
   const [settings, setSettings] = useState(false);
@@ -117,7 +124,7 @@ function SellerPanel() {
       <div className="grid gap-3 md:grid-cols-2">
         {orders.map(({ o, items }) => {
           const ready = items.every((i) => i.ready);
-          return <div key={o.id} className="rounded-2xl border bg-card p-4 shadow-card"><div className="flex items-center justify-between"><div><p className="font-semibold">{o.id}</p><p className="text-xs text-muted-foreground">{o.customer} · {timeAgo(o.createdAt)}</p></div><StatusBadge status={o.status} /></div><ul className="my-3 space-y-1 text-sm">{items.map((i) => <li key={i.productId} className="flex justify-between"><span>{i.qty}× {i.name}</span><span>{kes(i.price * i.qty)}</span></li>)}</ul><Button className="w-full rounded-full" variant={ready ? "secondary" : "default"} disabled={ready} onClick={() => { markItemsReady(o.id, seller.id); toast.success(`${o.id} ready for pickup`); }}>{ready ? "Ready for pickup ✓" : "Mark ready for pickup"}</Button></div>;
+          return <div key={o.id} className="rounded-2xl border bg-card p-4 shadow-card"><div className="flex items-center justify-between"><div><p className="font-semibold">{o.id}</p><p className="text-xs text-muted-foreground">{o.customer} · {timeAgo(o.createdAt)}</p></div><StatusBadge status={o.status} /></div><ul className="my-3 space-y-1 text-sm">{items.map((i) => <li key={i.productId + i.name} className="flex justify-between"><span>{i.qty}× {i.name}</span><span>{kes(i.price * i.qty)}</span></li>)}</ul><Button className="w-full rounded-full" variant={ready ? "secondary" : "default"} disabled={ready} onClick={() => void markReady(o.id)}>{ready ? "Ready for pickup ✓" : "Mark ready for pickup"}</Button></div>;
         })}
         {orders.length === 0 && <p className="col-span-full rounded-2xl border bg-card p-8 text-center text-muted-foreground">No orders for this seller yet.</p>}
       </div>

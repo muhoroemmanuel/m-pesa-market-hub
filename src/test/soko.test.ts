@@ -23,3 +23,11 @@ describe("order pipeline", () => {
     expect(latest.status).toBe("ready");
   });
 });
+
+import { orderSubtotal } from "@/lib/orders";
+describe("cloud order totals", () => {
+  it("subtotal sums price × qty (delivery fee 200 added by the database)", () => {
+    expect(orderSubtotal([{ price: 950, qty: 2 }, { price: 380, qty: 1 }])).toBe(2280);
+    expect(orderSubtotal([{ price: 950, qty: 2 }, { price: 380, qty: 1 }]) + 200).toBe(2480);
+  });
+});

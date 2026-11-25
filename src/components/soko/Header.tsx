@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bike, LayoutDashboard, LogIn, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { Bike, LayoutDashboard, LogIn, Package, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { NotificationBell } from "@/components/soko/NotificationBell";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -32,6 +33,12 @@ export function Header() {
               );
             })}
           </nav>
+          {!loading && user && (
+            <Link to="/orders" aria-label="My orders" className={cn("flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-semibold", path.startsWith("/orders") ? "bg-accent text-accent-foreground" : "bg-card")}>
+              <Package className="size-4" /><span className="hidden lg:inline">My orders</span>
+            </Link>
+          )}
+          {!loading && user && <NotificationBell userId={user.id} />}
           {!loading && (
             <Link to={user ? "/account" : "/auth"} className={cn("flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold", path.startsWith("/account") || path.startsWith("/auth") ? "bg-accent text-accent-foreground" : "bg-card")}>
               {user ? <UserRound className="size-4" /> : <LogIn className="size-4" />}

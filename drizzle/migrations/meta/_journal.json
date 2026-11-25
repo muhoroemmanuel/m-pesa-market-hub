@@ -36,6 +36,13 @@
       "when": 1795584703141,
       "tag": "0004_preserve_seller_type_and_lock_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795587241481,
+      "tag": "0005_orders_tracking_notifications",
+      "breakpoints": true
     }
   ]
 }

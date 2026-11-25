@@ -14,6 +14,169 @@ export type Database = {
   }
   public: {
     Tables: {
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          order_id: string | null
+          read: boolean
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          read?: boolean
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          read?: boolean
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_items: {
+        Row: {
+          id: string
+          name: string
+          order_id: string
+          price: number
+          product_id: string
+          qty: number
+          ready: boolean
+          seller_id: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          order_id: string
+          price: number
+          product_id: string
+          qty: number
+          ready?: boolean
+          seller_id: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          order_id?: string
+          price?: number
+          product_id?: string
+          qty?: number
+          ready?: boolean
+          seller_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "sellers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_status_history: {
+        Row: {
+          at: string
+          id: string
+          order_id: string
+          status: string
+        }
+        Insert: {
+          at?: string
+          id?: string
+          order_id: string
+          status: string
+        }
+        Update: {
+          at?: string
+          id?: string
+          order_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_history_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          created_at: string
+          customer_id: string
+          customer_name: string
+          delivery_fee: number
+          id: string
+          location: string
+          phone: string
+          receipt: string
+          rider_name: string | null
+          rider_phone: string | null
+          status: string
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id: string
+          customer_name: string
+          delivery_fee?: number
+          id?: string
+          location: string
+          phone: string
+          receipt?: string
+          rider_name?: string | null
+          rider_phone?: string | null
+          status?: string
+          total: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          customer_name?: string
+          delivery_fee?: number
+          id?: string
+          location?: string
+          phone?: string
+          receipt?: string
+          rider_name?: string | null
+          rider_phone?: string | null
+          status?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       products: {
         Row: {
           category: string
@@ -185,12 +348,27 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_view_order: { Args: { _order_id: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      mark_order_items_ready: {
+        Args: { p_order_id: string }
+        Returns: undefined
+      }
+      place_order: {
+        Args: {
+          p_customer_name: string
+          p_items: Json
+          p_location: string
+          p_phone: string
+          p_receipt: string
+        }
+        Returns: string
       }
       review_seller_application: {
         Args: { p_decision: string; p_reason?: string; p_seller_id: string }

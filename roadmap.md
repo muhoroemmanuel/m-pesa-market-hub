@@ -11,4 +11,6 @@
 - [x] Grant the first administrator access once the account email is confirmed.
 - [x] Create a dedicated demo administrator account and verify email/password login and Admin access.
 - [x] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
+- [x] Customer order tracking (My Orders) and live seller new-order alerts.
+- [ ] Seller order emails — waiting on an email domain.
 - [ ] Later: delivery and remaining admin order/rider workflows; M-Pesa remains simulated.

@@ -1,0 +1,88 @@
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { STATUS_FLOW, type Order, type OrderStatus } from "@/lib/store";
+
+export type CloudOrder = Order & { riderName: string | null; riderPhone: string | null };
+
+const SELECT = "id, customer_name, phone, location, total, status, receipt, rider_name, rider_phone, created_at, order_items(product_id, seller_id, name, price, qty, ready), order_status_history(status, at)";
+
+type Row = {
+  id: string; customer_name: string; phone: string; location: string; total: number; status: string; receipt: string;
+  rider_name: string | null; rider_phone: string | null; created_at: string;
+  order_items: { product_id: string; seller_id: string; name: string; price: number; qty: number; ready: boolean }[];
+  order_status_history: { status: string; at: string }[];
+};
+
+const asStatus = (s: string): OrderStatus => (STATUS_FLOW.includes(s as OrderStatus) ? (s as OrderStatus) : "paid");
+
+function map(r: Row): CloudOrder {
+  return {
+    id: r.id, customer: r.customer_name, phone: r.phone, location: r.location, total: r.total, status: asStatus(r.status), receipt: r.receipt,
+    createdAt: new Date(r.created_at).getTime(), riderName: r.rider_name, riderPhone: r.rider_phone,
+    items: r.order_items.map((i) => ({ productId: i.product_id, sellerId: i.seller_id, name: i.name, price: i.price, qty: i.qty, ready: i.ready })),
+    history: r.order_status_history.map((h) => ({ status: asStatus(h.status), at: new Date(h.at).getTime() })).sort((a, b) => a.at - b.at),
+  };
+}
+
+export async function listMyOrders(userId: string): Promise<CloudOrder[]> {
+  const { data, error } = await supabase.from("orders").select(SELECT).eq("customer_id", userId).order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data as unknown as Row[]).map(map);
+}
+
+export async function getOrder(id: string): Promise<CloudOrder | null> {
+  const { data, error } = await supabase.from("orders").select(SELECT).eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data ? map(data as unknown as Row) : null;
+}
+
+/** Orders containing this seller's products (RLS limits items to the seller's own). */
+export async function listSellerOrders(sellerId: string): Promise<CloudOrder[]> {
+  const { data, error } = await supabase.from("orders").select(SELECT.replace("order_items(", "order_items!inner(")).eq("order_items.seller_id", sellerId).order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data as unknown as Row[]).map(map);
+}
+
+export async function placeCloudOrder(input: { customer: string; phone: string; location: string; receipt: string; items: { productId: string; qty: number }[] }) {
+  const { data, error } = await supabase.rpc("place_order", { p_customer_name: input.customer, p_phone: input.phone, p_location: input.location, p_receipt: input.receipt, p_items: input.items });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+export async function markCloudItemsReady(orderId: string) {
+  const { error } = await supabase.rpc("mark_order_items_ready", { p_order_id: orderId });
+  if (error) throw new Error(error.message);
+}
+
+export type Notice = { id: string; orderId: string | null; title: string; body: string; read: boolean; createdAt: string };
+export async function listNotifications(userId: string): Promise<Notice[]> {
+  const { data, error } = await supabase.from("notifications").select("id, order_id, title, body, read, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(30);
+  if (error) throw error;
+  return data.map((n) => ({ id: n.id, orderId: n.order_id, title: n.title, body: n.body, read: n.read, createdAt: n.created_at }));
+}
+export async function markNotificationsRead(userId: string) {
+  await supabase.from("notifications").update({ read: true }).eq("user_id", userId).eq("read", false);
+}
+
+/** Live refresh: refetch the given keys when a matching row changes. */
+export function useLiveTable(table: "orders" | "notifications", filter: string | null, keys: unknown[][], onInsert?: (row: Record<string, unknown>) => void) {
+  const qc = useQueryClient();
+  const keyStr = JSON.stringify(keys);
+  useEffect(() => {
+    if (!filter) return;
+    const channel = supabase
+      .channel(`${table}-${filter}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: table === "notifications" ? "INSERT" : "UPDATE", schema: "public", table, filter }, (payload) => {
+        (JSON.parse(keyStr) as unknown[][]).forEach((k) => qc.invalidateQueries({ queryKey: k }));
+        onInsert?.(payload.new as Record<string, unknown>);
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qc, table, filter, keyStr]);
+}
+
+export function orderSubtotal(items: { price: number; qty: number }[]) {
+  return items.reduce((a, i) => a + i.price * i.qty, 0);
+}

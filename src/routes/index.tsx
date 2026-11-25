@@ -1,9 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { BadgeCheck, CheckCircle2, Minus, Plus, Search, ShoppingCart, Smartphone, Star, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { CATEGORIES, DELIVERY_FEE, logTxn, placeOrder, useStore, type Product } from "@/lib/store";
+import { CATEGORIES, DELIVERY_FEE, logTxn, type Product } from "@/lib/store";
+import { getOrder, placeCloudOrder } from "@/lib/orders";
+import { useAuth } from "@/hooks/use-auth";
 import { kes } from "@/lib/format";
 import { normalizePhone, PHONE_RE, stkPush } from "@/lib/mpesa";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,7 @@ function Storefront() {
   const { data: catalog } = useSuspenseQuery({ queryKey: ["catalog"], queryFn: () => getPublicCatalog() });
   const products = catalog.products;
   const sellers = catalog.sellers;
-  const orders = useStore((s) => s.orders);
+  const { user, profile } = useAuth();
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
   const [quick, setQuick] = useState<Product | null>(null);
@@ -55,7 +57,11 @@ function Storefront() {
   const lines = Object.entries(cart).map(([id, qty]) => ({ p: products.find((x) => x.id === id)!, qty })).filter((l) => l.p);
   const subtotal = lines.reduce((a, l) => a + l.p.price * l.qty, 0);
   const count = lines.reduce((a, l) => a + l.qty, 0);
-  const tracked = orders.find((o) => o.id === orderId);
+  const { data: tracked } = useQuery({ queryKey: ["order", orderId], queryFn: () => getOrder(orderId!), enabled: !!orderId && !!user });
+
+  useEffect(() => { try { const raw = sessionStorage.getItem("soko-cart"); if (raw) setCart(JSON.parse(raw)); } catch { /* ignore */ } }, []);
+  useEffect(() => { sessionStorage.setItem("soko-cart", JSON.stringify(cart)); }, [cart]);
+  useEffect(() => { if (profile && !form.name && !form.phone) setForm((f) => ({ ...f, name: profile.displayName, phone: profile.phone })); }, [profile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = (p: Product, n = 1) => {
     setCart((c) => ({ ...c, [p.id]: Math.min(p.stock, (c[p.id] ?? 0) + n) }));
@@ -64,6 +70,7 @@ function Storefront() {
   const setQty = (id: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty <= 0) delete n[id]; else n[id] = qty; return n; });
 
   const pay = async () => {
+    if (!user) return setErr("Sign in to place your order");
     const phone = normalizePhone(form.phone);
     if (!form.name.trim()) return setErr("Enter your name");
     if (!PHONE_RE.test(phone)) return setErr("Phone must be in the format 2547XXXXXXXX");
@@ -72,9 +79,13 @@ function Storefront() {
     const total = subtotal + DELIVERY_FEE;
     const res = await stkPush(phone, total, "SOKO");
     if (res.ok) {
-      const o = placeOrder({ customer: form.name.trim(), phone, location: form.location.trim(), cart: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt!, catalog: products });
-      logTxn({ id: res.checkoutRequestId, phone, amount: total, status: "success", receipt: res.receipt, orderId: o.id, at: Date.now(), message: res.message });
-      setOrderId(o.id); setCart({}); setPhase("success");
+      try {
+        const id = await placeCloudOrder({ customer: form.name.trim(), phone, location: form.location.trim(), items: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt! });
+        logTxn({ id: res.checkoutRequestId, phone, amount: total, status: "success", receipt: res.receipt, orderId: id, at: Date.now(), message: res.message });
+        setOrderId(id); setCart({}); setPhase("success");
+      } catch (cause) {
+        setFailMsg(cause instanceof Error ? cause.message : "Order could not be saved"); setPhase("failed");
+      }
     } else {
       logTxn({ id: res.checkoutRequestId, phone, amount: total, status: "failed", at: Date.now(), message: res.message });
       setFailMsg(res.message); setPhase("failed");
@@ -213,7 +224,8 @@ function Storefront() {
                 <div><Label htmlFor="loc">Delivery location</Label><Input id="loc" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="e.g. Westlands, Sarit Centre" /></div>
                 {err && <p className="text-sm font-medium text-destructive">{err}</p>}
                 <div className="flex items-center justify-between rounded-2xl bg-muted p-3"><span className="text-sm">Amount</span><span className="font-display text-xl font-extrabold">{kes(subtotal + DELIVERY_FEE)}</span></div>
-                <Button size="lg" className="h-12 w-full rounded-full" onClick={pay}>Send STK Push</Button>
+                {user ? <Button size="lg" className="h-12 w-full rounded-full" onClick={pay}>Send STK Push</Button>
+                  : <Button asChild size="lg" className="h-12 w-full rounded-full"><Link to="/auth">Sign in to place your order</Link></Button>}
                 <p className="text-center text-xs text-muted-foreground">Demo: numbers ending in 000 are declined.</p>
               </div>
             </>
@@ -239,7 +251,8 @@ function Storefront() {
                 <p className="mb-3 text-sm font-semibold">Live tracking</p>
                 <Timeline order={tracked} />
               </div>
-              <Button variant="outline" className="mt-4 w-full rounded-full" onClick={() => setCheckout(false)}>Keep shopping</Button>
+              <Button asChild className="mt-4 w-full rounded-full"><Link to="/orders/$orderId" params={{ orderId: tracked.id }}>Track this order</Link></Button>
+              <Button variant="outline" className="mt-2 w-full rounded-full" onClick={() => setCheckout(false)}>Keep shopping</Button>
             </div>
           )}
           {phase === "failed" && (
@@ -255,7 +268,7 @@ function Storefront() {
 
       {/* My orders tracking */}
       {orderId && tracked && !checkout && (
-        <button onClick={() => { setPhase("success"); setCheckout(true); }} className="fixed bottom-5 left-5 z-40 rounded-full border bg-card px-4 py-3 text-sm font-semibold shadow-lift">Track {tracked.id}</button>
+        <Link to="/orders/$orderId" params={{ orderId: tracked.id }} className="fixed bottom-5 left-5 z-40 rounded-full border bg-card px-4 py-3 text-sm font-semibold shadow-lift">Track {tracked.id}</Link>
       )}
     </div>
   );
