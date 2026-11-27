@@ -58,7 +58,7 @@ export async function listRiders(): Promise<RiderRow[]> {
   return data.map((r) => ({ userId: r.user_id, name: r.name, phone: r.phone, zone: r.zone, isActive: r.is_active, isAvailable: r.is_available }));
 }
 
-const rpc = async (fn: Promise<{ error: { message: string } | null }>) => { const { error } = await fn; if (error) throw new Error(error.message); };
+const rpc = async (fn: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn; if (error) throw new Error(error.message); };
 export const claimOrder = (id: string) => rpc(supabase.rpc("claim_order", { p_order_id: id }));
 export const advanceDelivery = (id: string) => rpc(supabase.rpc("advance_delivery", { p_order_id: id }));
 export const setRiderAvailability = (available: boolean) => rpc(supabase.rpc("set_rider_availability", { p_available: available }));
