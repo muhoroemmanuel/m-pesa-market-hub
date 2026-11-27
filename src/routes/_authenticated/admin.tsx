@@ -4,7 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Banknote, Bike, CheckCircle2, Clock3, LoaderCircle, RotateCcw, ShieldAlert, ShoppingBag, Store, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { assignRider, resetDemo, useStore } from "@/lib/store";
+import { resetDemo, useStore } from "@/lib/store";
+import { adminAssignRider, adminUpsertRider, listRiders, listVisibleOrders, useLiveTable } from "@/lib/orders";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { kes, timeAgo } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
 import { getAdminSellerApplications, reviewSellerApplication, type SellerApplication } from "@/lib/catalog.functions";
@@ -36,7 +39,24 @@ type ReviewAction = { seller: SellerApplication; decision: "approved" | "rejecte
 
 function AdminPanel() {
   const { user, roles, loading: authLoading } = useAuth();
-  const { orders, txns, riders } = useStore((s) => s);
+  const txns = useStore((s) => s.txns);
+  const { data: orders = [] } = useQuery({ queryKey: ["admin-orders"], queryFn: listVisibleOrders, enabled: !!user && isAdminRole(roles) });
+  const { data: riders = [] } = useQuery({ queryKey: ["admin-riders"], queryFn: listRiders, enabled: !!user && isAdminRole(roles) });
+  useLiveTable("orders", user && isAdminRole(roles) ? "*" : null, [["admin-orders"]]);
+  useLiveTable("riders", user && isAdminRole(roles) ? "*" : null, [["admin-riders"]]);
+  const [riderForm, setRiderForm] = useState({ email: "", name: "", phone: "", zone: "", active: true });
+  const [riderBusy, setRiderBusy] = useState(false);
+  const assign = async (orderId: string, riderId: string | null) => {
+    try { await adminAssignRider(orderId, riderId); toast.success(`Rider assigned to ${orderId}`); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not assign rider"); }
+    void queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+  };
+  const saveRider = async (r: typeof riderForm) => {
+    setRiderBusy(true);
+    try { await adminUpsertRider(r); toast.success(`${r.name} saved to the roster`); setRiderForm({ email: "", name: "", phone: "", zone: "", active: true }); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not save rider"); }
+    finally { setRiderBusy(false); void queryClient.invalidateQueries({ queryKey: ["admin-riders"] }); }
+  };
   const queryClient = useQueryClient();
   const fetchApplications = useServerFn(getAdminSellerApplications);
   const reviewFn = useServerFn(reviewSellerApplication);
@@ -75,7 +95,7 @@ function AdminPanel() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16">
       <PanelHeader eyebrow="Admin panel" title="Marketplace overview">
-        <Button variant="outline" className="rounded-full" onClick={() => { resetDemo(); toast.success("Demo order data reset"); }}><RotateCcw /> Reset demo orders</Button>
+        <Button variant="outline" className="rounded-full" onClick={() => { resetDemo(); toast.success("Demo payment log reset"); }}><RotateCcw /> Reset demo payment log</Button>
       </PanelHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Total GMV" value={kes(gmv)} icon={<Banknote className="size-4" />} />
@@ -100,21 +120,36 @@ function AdminPanel() {
         </TabsContent>
 
         <TabsContent value="orders" className="mt-4 space-y-3">
-          {orders.map((o) => (
+          {orders.length === 0 && <p className="rounded-2xl border border-dashed p-8 text-center text-muted-foreground">No orders yet.</p>}
+          {orders.map((o) => {
+            const dispatchable = ["ready", "picked_up", "on_the_way"].includes(o.status);
+            return (
             <div key={o.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-card md:flex-row md:items-center">
-              <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="font-semibold">{o.id}</span><StatusBadge status={o.status} /></div><p className="truncate text-sm text-muted-foreground">{o.customer} · {o.location} · {timeAgo(o.createdAt)}</p></div>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="font-semibold">{o.id}</span><StatusBadge status={o.status} /></div><p className="truncate text-sm text-muted-foreground">{o.customer} · {o.location} · {timeAgo(o.createdAt)}{o.riderName ? ` · Rider: ${o.riderName}` : ""}</p></div>
               <span className="font-display font-bold">{kes(o.total)}</span>
-              <Select value={o.riderId ?? ""} onValueChange={(v) => { assignRider(o.id, v); toast.success(`Rider assigned to ${o.id}`); }} disabled={o.status === "delivered"}><SelectTrigger className="w-full rounded-full md:w-48"><SelectValue placeholder="Assign rider" /></SelectTrigger><SelectContent>{riders.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent></Select>
-            </div>
-          ))}
+              <Select value={o.riderUserId ?? ""} onValueChange={(v) => void assign(o.id, v)} disabled={!dispatchable}><SelectTrigger className="w-full rounded-full md:w-48"><SelectValue placeholder={o.status === "paid" ? "Waiting on seller" : "Assign rider"} /></SelectTrigger><SelectContent>{riders.filter((r) => r.isActive).map((r) => <SelectItem key={r.userId} value={r.userId}>{r.name}{r.isAvailable ? "" : " (off duty)"}</SelectItem>)}</SelectContent></Select>
+              {o.status === "ready" && !o.riderUserId && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void assign(o.id, null)}>Auto-assign</Button>}
+            </div>);
+          })}
         </TabsContent>
 
         <TabsContent value="mpesa" className="mt-4">
           <div className="overflow-x-auto rounded-2xl border bg-card shadow-card"><table className="w-full min-w-[640px] text-sm"><thead className="bg-muted text-left text-xs uppercase tracking-wider text-muted-foreground"><tr><th className="p-3">Receipt</th><th className="p-3">Phone</th><th className="p-3">Amount</th><th className="p-3">Order</th><th className="p-3">Status</th><th className="p-3">When</th></tr></thead><tbody>{txns.map((t) => <tr key={t.id} className="border-t"><td className="p-3 font-mono text-xs">{t.receipt ?? "—"}</td><td className="p-3">{t.phone}</td><td className="p-3 font-semibold">{kes(t.amount)}</td><td className="p-3">{t.orderId ?? "—"}</td><td className="p-3"><span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", t.status === "success" ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive")} title={t.message}>{t.status}</span></td><td className="p-3 text-muted-foreground">{timeAgo(t.at)}</td></tr>)}</tbody></table></div>
         </TabsContent>
 
-        <TabsContent value="riders" className="mt-4 grid gap-3 md:grid-cols-3">
-          {riders.map((r) => { const mine = orders.filter((o) => o.riderId === r.id); return <div key={r.id} className="rounded-2xl border bg-card p-4 shadow-card"><p className="font-semibold">{r.name}</p><p className="text-xs text-muted-foreground">+{r.phone} · {r.zone}</p><div className="mt-3 flex gap-4 text-sm"><span><b>{mine.filter((o) => o.status !== "delivered").length}</b> active</span><span><b>{mine.filter((o) => o.status === "delivered").length}</b> delivered</span></div></div>; })}
+        <TabsContent value="riders" className="mt-4 space-y-4">
+          <form className="grid gap-3 rounded-2xl border bg-card p-4 shadow-card md:grid-cols-5" onSubmit={(e) => { e.preventDefault(); void saveRider(riderForm); }}>
+            <div className="md:col-span-5"><p className="font-semibold">Add or update a rider</p><p className="text-sm text-muted-foreground">The rider signs up first; adding their email here gives them delivery access.</p></div>
+            <Input aria-label="Rider account email" placeholder="Account email" type="email" required value={riderForm.email} onChange={(e) => setRiderForm({ ...riderForm, email: e.target.value })} />
+            <Input aria-label="Rider name" placeholder="Full name" required value={riderForm.name} onChange={(e) => setRiderForm({ ...riderForm, name: e.target.value })} />
+            <Input aria-label="Rider phone" placeholder="2547XXXXXXXX" required value={riderForm.phone} onChange={(e) => setRiderForm({ ...riderForm, phone: e.target.value })} />
+            <Input aria-label="Rider zone" placeholder="Zone, e.g. Thika CBD" value={riderForm.zone} onChange={(e) => setRiderForm({ ...riderForm, zone: e.target.value })} />
+            <Button type="submit" className="rounded-full" disabled={riderBusy}>{riderBusy ? "Saving…" : "Save rider"}</Button>
+          </form>
+          {riders.length === 0 && <p className="rounded-2xl border border-dashed p-8 text-center text-muted-foreground">No riders on the roster yet.</p>}
+          <div className="grid gap-3 md:grid-cols-3">
+          {riders.map((r) => { const mine = orders.filter((o) => o.riderUserId === r.userId); return <div key={r.userId} className="rounded-2xl border bg-card p-4 shadow-card"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-semibold">{r.name}</p><p className="text-xs text-muted-foreground">+{r.phone} · {r.zone || "No zone"}</p></div><span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", !r.isActive ? "bg-destructive/10 text-destructive" : r.isAvailable ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>{!r.isActive ? "Paused" : r.isAvailable ? "Available" : "Off duty"}</span></div><div className="mt-3 flex gap-4 text-sm"><span><b>{mine.filter((o) => o.status !== "delivered").length}</b> active</span><span><b>{mine.filter((o) => o.status === "delivered").length}</b> delivered</span></div><label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={r.isActive} disabled={riderBusy} onCheckedChange={(v) => { const email = window.prompt(`Confirm ${r.name}'s account email to ${v ? "reactivate" : "pause"} them`); if (email) void saveRider({ email, name: r.name, phone: r.phone, zone: r.zone, active: v }); }} aria-label={`${r.name} active`} /> Active on roster</label></div>; })}
+          </div>
         </TabsContent>
       </Tabs>
 
@@ -129,6 +164,8 @@ function AdminPanel() {
     </div>
   );
 }
+
+function isAdminRole(roles: string[]) { return roles.includes("admin"); }
 
 function ApplicationCard({ seller, onAction }: { seller: SellerApplication; onAction: (decision: ReviewAction["decision"]) => void }) {
   const statusStyle = seller.status === "approved" ? "bg-success/15 text-success" : seller.status === "pending" ? "bg-accent text-accent-foreground" : "bg-destructive/10 text-destructive";

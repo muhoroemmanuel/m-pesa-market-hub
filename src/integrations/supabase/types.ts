@@ -139,6 +139,7 @@ export type Database = {
           location: string
           phone: string
           receipt: string
+          rider_id: string | null
           rider_name: string | null
           rider_phone: string | null
           status: string
@@ -154,6 +155,7 @@ export type Database = {
           location: string
           phone: string
           receipt?: string
+          rider_id?: string | null
           rider_name?: string | null
           rider_phone?: string | null
           status?: string
@@ -169,6 +171,7 @@ export type Database = {
           location?: string
           phone?: string
           receipt?: string
+          rider_id?: string | null
           rider_name?: string | null
           rider_phone?: string | null
           status?: string
@@ -251,6 +254,36 @@ export type Database = {
           id?: string
           phone?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      riders: {
+        Row: {
+          created_at: string
+          is_active: boolean
+          is_available: boolean
+          name: string
+          phone: string
+          user_id: string
+          zone: string
+        }
+        Insert: {
+          created_at?: string
+          is_active?: boolean
+          is_available?: boolean
+          name: string
+          phone?: string
+          user_id: string
+          zone?: string
+        }
+        Update: {
+          created_at?: string
+          is_active?: boolean
+          is_available?: boolean
+          name?: string
+          phone?: string
+          user_id?: string
+          zone?: string
         }
         Relationships: []
       }
@@ -348,7 +381,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _assign_order: {
+        Args: { p_order_id: string; p_rider: string }
+        Returns: undefined
+      }
+      _dispatch_to_rider: { Args: { p_rider: string }; Returns: undefined }
+      _next_free_rider: { Args: never; Returns: string }
+      _rider_is_free: { Args: { p_rider: string }; Returns: boolean }
+      admin_assign_rider: {
+        Args: { p_order_id: string; p_rider: string }
+        Returns: undefined
+      }
+      admin_upsert_rider: {
+        Args: {
+          p_active: boolean
+          p_email: string
+          p_name: string
+          p_phone: string
+          p_zone: string
+        }
+        Returns: string
+      }
+      advance_delivery: { Args: { p_order_id: string }; Returns: string }
       can_view_order: { Args: { _order_id: string }; Returns: boolean }
+      claim_order: { Args: { p_order_id: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -356,6 +412,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_active_rider: { Args: { _uid: string }; Returns: boolean }
       mark_order_items_ready: {
         Args: { p_order_id: string }
         Returns: undefined
@@ -372,6 +429,10 @@ export type Database = {
       }
       review_seller_application: {
         Args: { p_decision: string; p_reason?: string; p_seller_id: string }
+        Returns: undefined
+      }
+      set_rider_availability: {
+        Args: { p_available: boolean }
         Returns: undefined
       }
       submit_seller_application:

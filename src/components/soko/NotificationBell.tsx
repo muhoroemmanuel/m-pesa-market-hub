@@ -26,7 +26,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           {data.length === 0 && <li className="p-4 text-sm text-muted-foreground">No notifications yet.</li>}
           {data.map((n) => (
             <li key={n.id} className="border-b last:border-0">
-              <Link to="/seller" className="block px-4 py-3 hover:bg-muted">
+              <Link to={n.title.startsWith("New order") ? "/seller" : n.title.startsWith("New delivery") ? "/delivery" : n.orderId ? "/orders/$orderId" : "/orders"} params={{ orderId: n.orderId ?? "" }} className="block px-4 py-3 hover:bg-muted">
                 <p className="text-sm font-semibold">{n.title}</p>
                 <p className="text-xs text-muted-foreground">{n.body}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{timeAgo(new Date(n.createdAt).getTime())}</p>
