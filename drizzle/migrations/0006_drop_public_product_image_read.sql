@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Anyone can view images of listed products" ON storage.objects;

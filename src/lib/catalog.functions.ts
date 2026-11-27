@@ -129,9 +129,11 @@ export const getPublicCatalog = createServerFn({ method: "GET" }).handler(async 
   const { data: products, error: productError } = await supabase
     .from("products").select("*").order("created_at", { ascending: true });
   if (productError) throw new Error("Could not load products");
+  const { supabaseAdmin: signer } = await import("@/integrations/supabase/client.server");
   return {
     sellers: sellers.map(mapSeller),
-    products: await Promise.all(products.map((row) => mapProduct(supabase, row))),
+    // Images are private; sign only listed products' images with the server key after RLS filtered the rows.
+    products: await Promise.all(products.map(async (row) => mapProduct(signer, row))),
   };
 });
 

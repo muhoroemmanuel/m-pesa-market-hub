@@ -43,6 +43,13 @@
       "when": 1795587241481,
       "tag": "0005_orders_tracking_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795781489176,
+      "tag": "0006_drop_public_product_image_read",
+      "breakpoints": true
     }
   ]
 }
