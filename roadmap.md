@@ -12,5 +12,8 @@
 - [x] Create a dedicated demo administrator account and verify email/password login and Admin access.
 - [x] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
 - [x] Customer order tracking (My Orders) and live seller new-order alerts.
+- [x] Migrate delivery and admin order/rider workflows to live orders with rider accounts and automatic dispatch.
+- [ ] End-to-end delivery flow test with the demo accounts (customer → seller → rider → delivered).
 - [ ] Seller order emails — waiting on an email domain.
-- [ ] Later: delivery and remaining admin order/rider workflows; M-Pesa remains simulated.
+- [ ] Remove all demo accounts before going live.
+- [ ] M-Pesa remains simulated — connect a real payment account to go live.
