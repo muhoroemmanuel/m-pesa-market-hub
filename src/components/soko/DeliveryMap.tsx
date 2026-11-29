@@ -21,7 +21,7 @@ export function DeliveryMap({ pins, className = "h-48" }: { pins: Pin[]; classNa
         return L.latLng(p.lat, p.lng);
       });
       if (pts.length > 1) { L.polyline(pts, { color: "#64748b", dashArray: "6 6" }).addTo(map); map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] }); }
-      else map.setView(pts[0], 15);
+      else map.setView(pts[0]!, 15);
     });
     return () => { cancelled = true; map?.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -73,7 +73,7 @@ function Storefront() {
   const setQty = (id: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty <= 0) delete n[id]; else n[id] = qty; return n; });
 
   const locate = () => {
-    if (!("geolocation" in navigator)) return toast.error("Location isn't available on this device");
+    if (!("geolocation" in navigator)) { toast.error("Location isn't available on this device"); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => { setAddr((a) => ({ ...a, lat: pos.coords.latitude, lng: pos.coords.longitude })); setLocating(false); toast.success("Location pinned"); },
