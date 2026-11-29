@@ -14,6 +14,35 @@ export type Database = {
   }
   public: {
     Tables: {
+      delivery_codes: {
+        Row: {
+          attempts: number
+          code: string
+          created_at: string
+          order_id: string
+        }
+        Insert: {
+          attempts?: number
+          code: string
+          created_at?: string
+          order_id: string
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          created_at?: string
+          order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_codes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           body: string
@@ -131,10 +160,16 @@ export type Database = {
       }
       orders: {
         Row: {
+          address_area: string
+          address_building: string
+          address_landmark: string
+          address_street: string
           created_at: string
           customer_id: string
           customer_name: string
           delivery_fee: number
+          delivery_lat: number | null
+          delivery_lng: number | null
           id: string
           location: string
           phone: string
@@ -147,10 +182,16 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          address_area?: string
+          address_building?: string
+          address_landmark?: string
+          address_street?: string
           created_at?: string
           customer_id: string
           customer_name: string
           delivery_fee?: number
+          delivery_lat?: number | null
+          delivery_lng?: number | null
           id?: string
           location: string
           phone: string
@@ -163,10 +204,16 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          address_area?: string
+          address_building?: string
+          address_landmark?: string
+          address_street?: string
           created_at?: string
           customer_id?: string
           customer_name?: string
           delivery_fee?: number
+          delivery_lat?: number | null
+          delivery_lng?: number | null
           id?: string
           location?: string
           phone?: string
@@ -257,6 +304,38 @@ export type Database = {
         }
         Relationships: []
       }
+      rider_payouts: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          order_id: string
+          rider_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          order_id: string
+          rider_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          order_id?: string
+          rider_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rider_payouts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       riders: {
         Row: {
           created_at: string
@@ -297,6 +376,8 @@ export type Database = {
           name: string
           owner_user_id: string | null
           phone: string
+          pickup_lat: number | null
+          pickup_lng: number | null
           products_offered: string
           registration_number: string
           rejection_reason: string | null
@@ -317,6 +398,8 @@ export type Database = {
           name: string
           owner_user_id?: string | null
           phone?: string
+          pickup_lat?: number | null
+          pickup_lng?: number | null
           products_offered?: string
           registration_number?: string
           rejection_reason?: string | null
@@ -337,6 +420,8 @@ export type Database = {
           name?: string
           owner_user_id?: string | null
           phone?: string
+          pickup_lat?: number | null
+          pickup_lng?: number | null
           products_offered?: string
           registration_number?: string
           rejection_reason?: string | null
@@ -405,6 +490,22 @@ export type Database = {
       advance_delivery: { Args: { p_order_id: string }; Returns: string }
       can_view_order: { Args: { _order_id: string }; Returns: boolean }
       claim_order: { Args: { p_order_id: string }; Returns: undefined }
+      confirm_delivery: {
+        Args: { p_code: string; p_order_id: string }
+        Returns: number
+      }
+      get_delivery_code: { Args: { p_order_id: string }; Returns: string }
+      get_order_pickups: {
+        Args: { p_order_id: string }
+        Returns: {
+          lat: number
+          lng: number
+          location: string
+          name: string
+          phone: string
+          seller_id: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -424,6 +525,21 @@ export type Database = {
           p_location: string
           p_phone: string
           p_receipt: string
+        }
+        Returns: string
+      }
+      place_order_v2: {
+        Args: {
+          p_area: string
+          p_building: string
+          p_customer_name: string
+          p_items: Json
+          p_landmark: string
+          p_lat: number
+          p_lng: number
+          p_phone: string
+          p_receipt: string
+          p_street: string
         }
         Returns: string
       }

@@ -57,6 +57,20 @@
       "when": 1795783762760,
       "tag": "0007_live_delivery_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795978931928,
+      "tag": "0008_delivery_directions_and_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795978949831,
+      "tag": "0009_confirm_delivery_returns_tries",
+      "breakpoints": true
     }
   ]
 }

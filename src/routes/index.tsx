@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { BadgeCheck, CheckCircle2, Minus, Plus, Search, ShoppingCart, Smartphone, Star, Truck, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle2, LocateFixed, Minus, Plus, Search, ShoppingCart, Smartphone, Star, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { CATEGORIES, DELIVERY_FEE, logTxn, type Product } from "@/lib/store";
 import { getOrder, placeCloudOrder } from "@/lib/orders";
+import { addressError, emptyAddress, type Address } from "@/lib/delivery";
 import { useAuth } from "@/hooks/use-auth";
 import { kes } from "@/lib/format";
 import { normalizePhone, PHONE_RE, stkPush } from "@/lib/mpesa";
@@ -47,7 +48,9 @@ function Storefront() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
   const [phase, setPhase] = useState<Phase>("form");
-  const [form, setForm] = useState({ name: "", phone: "", location: "" });
+  const [form, setForm] = useState({ name: "", phone: "" });
+  const [addr, setAddr] = useState<Address>(emptyAddress);
+  const [locating, setLocating] = useState(false);
   const [err, setErr] = useState("");
   const [orderId, setOrderId] = useState<string | null>(null);
   const [failMsg, setFailMsg] = useState("");
@@ -69,18 +72,29 @@ function Storefront() {
   };
   const setQty = (id: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty <= 0) delete n[id]; else n[id] = qty; return n; });
 
+  const locate = () => {
+    if (!("geolocation" in navigator)) return toast.error("Location isn't available on this device");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setAddr((a) => ({ ...a, lat: pos.coords.latitude, lng: pos.coords.longitude })); setLocating(false); toast.success("Location pinned"); },
+      () => { setLocating(false); toast.error("Couldn't get your location — type your address instead"); },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
   const pay = async () => {
     if (!user) return setErr("Sign in to place your order");
     const phone = normalizePhone(form.phone);
     if (!form.name.trim()) return setErr("Enter your name");
     if (!PHONE_RE.test(phone)) return setErr("Phone must be in the format 2547XXXXXXXX");
-    if (form.location.trim().length < 3) return setErr("Enter a delivery location");
+    const addrErr = addressError(addr);
+    if (addrErr) return setErr(addrErr);
     setErr(""); setForm((f) => ({ ...f, phone })); setPhase("pending");
     const total = subtotal + DELIVERY_FEE;
     const res = await stkPush(phone, total, "SOKO");
     if (res.ok) {
       try {
-        const id = await placeCloudOrder({ customer: form.name.trim(), phone, location: form.location.trim(), items: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt! });
+        const id = await placeCloudOrder({ customer: form.name.trim(), phone, address: addr, items: lines.map((l) => ({ productId: l.p.id, qty: l.qty })), receipt: res.receipt! });
         logTxn({ id: res.checkoutRequestId, phone, amount: total, status: "success", receipt: res.receipt, orderId: id, at: Date.now(), message: res.message });
         setOrderId(id); setCart({}); setPhase("success");
       } catch (cause) {
@@ -221,7 +235,15 @@ function Storefront() {
               <div className="space-y-3">
                 <div><Label htmlFor="n">Full name</Label><Input id="n" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Jane Wambui" /></div>
                 <div><Label htmlFor="ph">M-Pesa phone</Label><Input id="ph" inputMode="numeric" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="2547XXXXXXXX" /></div>
-                <div><Label htmlFor="loc">Delivery location</Label><Input id="loc" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="e.g. Westlands, Sarit Centre" /></div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div><Label htmlFor="area">Area / town</Label><Input id="area" value={addr.area} onChange={(e) => setAddr({ ...addr, area: e.target.value })} placeholder="Thika" /></div>
+                  <div><Label htmlFor="street">Estate / road</Label><Input id="street" value={addr.street} onChange={(e) => setAddr({ ...addr, street: e.target.value })} placeholder="Section 9" /></div>
+                </div>
+                <div><Label htmlFor="bld">Building / house no. <span className="text-muted-foreground">(optional)</span></Label><Input id="bld" value={addr.building} onChange={(e) => setAddr({ ...addr, building: e.target.value })} placeholder="Jacaranda Apts, B4" /></div>
+                <div><Label htmlFor="lmk">Landmark & gate notes <span className="text-muted-foreground">(optional)</span></Label><Input id="lmk" value={addr.landmark} onChange={(e) => setAddr({ ...addr, landmark: e.target.value })} placeholder="Blue gate opposite QuickMart" /></div>
+                <Button type="button" variant="outline" className="w-full rounded-full" disabled={locating} onClick={locate}>
+                  <LocateFixed className="size-4" /> {addr.lat != null ? "Location pinned ✓ (tap to update)" : locating ? "Finding you…" : "Use my current location"}
+                </Button>
                 {err && <p className="text-sm font-medium text-destructive">{err}</p>}
                 <div className="flex items-center justify-between rounded-2xl bg-muted p-3"><span className="text-sm">Amount</span><span className="font-display text-xl font-extrabold">{kes(subtotal + DELIVERY_FEE)}</span></div>
                 {user ? <Button size="lg" className="h-12 w-full rounded-full" onClick={pay}>Send STK Push</Button>

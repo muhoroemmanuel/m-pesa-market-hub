@@ -1,9 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { Bike, CheckCircle2, LoaderCircle, MapPin, Package, Phone, ShieldAlert, Wallet } from "lucide-react";
+import { useState } from "react";
+import { Bike, CheckCircle2, KeyRound, LoaderCircle, MapPin, MessageCircle, Navigation, Package, Phone, ShieldAlert, Store, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/store";
-import { advanceDelivery, claimOrder, listRiders, listVisibleOrders, setRiderAvailability, useLiveTable, type CloudOrder } from "@/lib/orders";
+import { advanceDelivery, claimOrder, confirmDelivery, getOrderPickups, listMyPayouts, listRiders, listVisibleOrders, setRiderAvailability, useLiveTable, type CloudOrder } from "@/lib/orders";
+import { directionsUrl, earnings, PER_DROP, whatsappUrl } from "@/lib/delivery";
+import { DeliveryMap, type Pin } from "@/components/soko/DeliveryMap";
+import { Input } from "@/components/ui/input";
 import { kes } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -23,8 +27,7 @@ export const Route = createFileRoute("/_authenticated/delivery")({
   component: DeliveryPanel,
 });
 
-const PER_DROP = 150;
-const NEXT: Partial<Record<OrderStatus, OrderStatus>> = { ready: "picked_up", picked_up: "on_the_way", on_the_way: "delivered" };
+const NEXT: Partial<Record<OrderStatus, OrderStatus>> = { ready: "picked_up", picked_up: "on_the_way" };
 
 function DeliveryPanel() {
   const { user, roles, loading } = useAuth();
@@ -34,10 +37,12 @@ function DeliveryPanel() {
   const riderKey = ["rider-self", user?.id];
   const { data: orders = [], isLoading } = useQuery({ queryKey: ordersKey, queryFn: listVisibleOrders, enabled: !!user && isRider });
   const { data: me } = useQuery({ queryKey: riderKey, queryFn: async () => (await listRiders()).find((r) => r.userId === user?.id) ?? null, enabled: !!user && isRider });
+  const payKey = ["rider-payouts", user?.id];
+  const { data: payouts = [] } = useQuery({ queryKey: payKey, queryFn: listMyPayouts, enabled: !!user && isRider });
   useLiveTable("orders", user && isRider ? "*" : null, [ordersKey]);
   useLiveTable("riders", user && isRider ? `user_id=eq.${user.id}` : null, [riderKey]);
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ordersKey }), qc.invalidateQueries({ queryKey: riderKey })]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ordersKey }), qc.invalidateQueries({ queryKey: riderKey }), qc.invalidateQueries({ queryKey: payKey })]);
   const act = useMutation({
     mutationFn: async (a: { kind: "claim" | "advance"; id: string }) => (a.kind === "claim" ? claimOrder(a.id) : advanceDelivery(a.id)),
     onSuccess: (_d, a) => { toast.success(a.kind === "claim" ? `${a.id} is yours` : `${a.id} updated`); void refresh(); },
@@ -52,7 +57,7 @@ function DeliveryPanel() {
   const active = mine.filter((o) => o.status !== "delivered");
   const pool = orders.filter((o) => o.status === "ready" && !o.riderUserId);
   const start = new Date(); start.setHours(0, 0, 0, 0);
-  const today = mine.filter((o) => o.status === "delivered" && (o.history.find((h) => h.status === "delivered")?.at ?? 0) >= start.getTime());
+  const today = earnings(payouts, start);
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-16">
@@ -66,12 +71,12 @@ function DeliveryPanel() {
 
       <div className="rounded-3xl bg-hero p-5 text-primary-foreground shadow-lift">
         <p className="flex items-center gap-2 text-sm text-primary-foreground/80"><Wallet className="size-4" /> Today's earnings</p>
-        <p className="mt-1 font-display text-4xl font-extrabold">{kes(today.length * PER_DROP)}</p>
-        <p className="text-sm text-primary-foreground/80">{today.length} drops × {kes(PER_DROP)}{me?.zone ? ` · zone ${me.zone}` : ""}</p>
+        <p className="mt-1 font-display text-4xl font-extrabold">{kes(today.total)}</p>
+        <p className="text-sm text-primary-foreground/80">{today.count} drops × {kes(PER_DROP)}{me?.zone ? ` · zone ${me.zone}` : ""}</p>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Stat label="Active" value={String(active.length)} icon={<Bike className="size-4" />} />
-        <Stat label="All-time drops" value={String(mine.length - active.length)} icon={<CheckCircle2 className="size-4" />} />
+        <Stat label="All-time drops" value={String(payouts.length)} icon={<CheckCircle2 className="size-4" />} />
       </div>
 
       {isLoading && <LoaderCircle className="mx-auto mt-8 size-7 animate-spin text-primary" />}
@@ -81,7 +86,10 @@ function DeliveryPanel() {
       <div className="space-y-4">
         {active.map((o) => {
           const next = NEXT[o.status];
-          return <OrderCard key={o.id} o={o}>{next && <Button size="lg" className="mt-4 h-14 w-full rounded-2xl text-base" disabled={act.isPending} onClick={() => act.mutate({ kind: "advance", id: o.id })}>Mark "{STATUS_LABEL[next]}"</Button>}</OrderCard>;
+          return <OrderCard key={o.id} o={o} detailed>
+            {next && <Button size="lg" className="mt-4 h-14 w-full rounded-2xl text-base" disabled={act.isPending} onClick={() => act.mutate({ kind: "advance", id: o.id })}>Mark "{STATUS_LABEL[next]}"</Button>}
+            {o.status === "on_the_way" && <CodeForm orderId={o.id} onDone={() => void refresh()} />}
+          </OrderCard>;
         })}
       </div>
 
@@ -94,18 +102,74 @@ function DeliveryPanel() {
   );
 }
 
-function OrderCard({ o, children }: { o: CloudOrder; children?: React.ReactNode }) {
+function CodeForm({ orderId, onDone }: { orderId: string; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const m = useMutation({
+    mutationFn: () => confirmDelivery(orderId, code),
+    onSuccess: (left) => {
+      if (left < 0) { toast.success(`${orderId} delivered — ${kes(PER_DROP)} earned`); onDone(); }
+      else { toast.error(left > 0 ? `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left` : "Wrong code. No tries left — contact an admin"); setCode(""); }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  return (
+    <form className="mt-4 rounded-2xl bg-muted p-3" onSubmit={(e) => { e.preventDefault(); if (code.length === 4) m.mutate(); }}>
+      <label htmlFor={`code-${orderId}`} className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-primary" /> Customer's delivery code</label>
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <Input id={`code-${orderId}`} inputMode="numeric" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="4 digits" className="h-12 text-center text-lg tracking-[0.5em]" />
+        <Button type="submit" size="lg" className="h-12 rounded-xl" disabled={code.length !== 4 || m.isPending}>Confirm delivered</Button>
+      </div>
+    </form>
+  );
+}
+
+function ContactLinks({ phone }: { phone: string }) {
+  if (!phone) return null;
+  const tel = phone.replace(/\D/g, "");
+  return (
+    <span className="flex flex-wrap gap-3">
+      <a href={`tel:+${tel}`} className="inline-flex items-center gap-1 font-semibold text-primary"><Phone className="size-4" /> Call</a>
+      <a href={whatsappUrl(phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary"><MessageCircle className="size-4" /> WhatsApp</a>
+    </span>
+  );
+}
+
+function DirectionsButton({ lat, lng, text, label }: { lat: number | null; lng: number | null; text: string; label: string }) {
+  return <Button asChild variant="outline" size="sm" className="rounded-full"><a href={directionsUrl({ lat, lng, text })} target="_blank" rel="noreferrer"><Navigation className="size-4" /> {label}</a></Button>;
+}
+
+function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?: React.ReactNode; detailed?: boolean }) {
+  const { data: pickups = [] } = useQuery({ queryKey: ["pickups", o.id], queryFn: () => getOrderPickups(o.id) });
+  const toPickup = o.status === "ready";
+  const pins: Pin[] = [
+    ...pickups.filter((p) => p.lat != null && p.lng != null).map((p) => ({ lat: p.lat!, lng: p.lng!, label: p.name, kind: "pickup" as const })),
+    ...(o.lat != null && o.lng != null ? [{ lat: o.lat, lng: o.lng, label: o.customer, kind: "dropoff" as const }] : []),
+  ];
   return (
     <div className="rounded-3xl border bg-card p-5 shadow-card">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{o.customer}</p><p className="text-xs text-muted-foreground">{o.id} · {kes(o.total)} paid via M-Pesa</p></div>
         <StatusBadge status={o.status} />
       </div>
-      <div className="mt-4 space-y-2 text-sm">
-        <p className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-primary" /> {o.location}</p>
-        <a href={`tel:+${o.phone}`} className="flex items-center gap-2 font-semibold text-primary"><Phone className="size-4" /> +{o.phone}</a>
-        <p className="flex items-start gap-2"><Package className="mt-0.5 size-4 shrink-0 text-primary" /> {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
-      </div>
+      {detailed && <div className="mt-4"><DeliveryMap pins={pins} /></div>}
+      <ol className="mt-4 space-y-3 text-sm">
+        {pickups.map((p, idx) => {
+          const items = o.items.filter((i) => i.sellerId === p.sellerId);
+          return (
+            <li key={p.sellerId} className={`rounded-2xl border p-3 ${toPickup ? "border-primary/40 bg-primary/5" : "opacity-70"}`}>
+              <p className="flex items-center gap-2 font-semibold"><Store className="size-4 shrink-0 text-green-600" /> Pick up {pickups.length > 1 ? `${idx + 1}/${pickups.length}` : ""} · {p.name}</p>
+              <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{p.location || "Address not set — call the shop"}</p>
+              <p className="mt-1 flex items-start gap-2"><Package className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+              {detailed && <div className="mt-2 flex flex-wrap items-center gap-3"><ContactLinks phone={p.phone} />{(p.location || p.lat != null) && <DirectionsButton lat={p.lat} lng={p.lng} text={p.location} label="Directions to shop" />}</div>}
+            </li>
+          );
+        })}
+        <li className={`rounded-2xl border p-3 ${!toPickup ? "border-primary/40 bg-primary/5" : ""}`}>
+          <p className="flex items-center gap-2 font-semibold"><Bike className="size-4 shrink-0 text-blue-600" /> Deliver to {o.customer}</p>
+          <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{o.location}{o.lat != null && <span className="text-xs text-muted-foreground">(pinned)</span>}</p>
+          {detailed && <div className="mt-2 flex flex-wrap items-center gap-3"><ContactLinks phone={o.phone} /><DirectionsButton lat={o.lat} lng={o.lng} text={o.location} label="Directions to customer" /></div>}
+        </li>
+      </ol>
       {children}
     </div>
   );

@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bike, LoaderCircle, MapPin } from "lucide-react";
-import { getOrder, orderSubtotal, useLiveTable } from "@/lib/orders";
+import { ArrowLeft, Bike, KeyRound, LoaderCircle, MapPin } from "lucide-react";
+import { getDeliveryCode, getOrder, getOrderPickups, orderSubtotal, useLiveTable } from "@/lib/orders";
+import { DeliveryMap, type Pin } from "@/components/soko/DeliveryMap";
 import { kes } from "@/lib/format";
 import { StatusBadge, Timeline } from "@/components/soko/Timeline";
 
@@ -22,7 +23,14 @@ export const Route = createFileRoute("/_authenticated/orders/$orderId")({
 function OrderDetails() {
   const { orderId } = Route.useParams();
   const { data: order, isLoading } = useQuery({ queryKey: ["order", orderId], queryFn: () => getOrder(orderId) });
-  useLiveTable("orders", `id=eq.${orderId}`, [["order", orderId]]);
+  useLiveTable("orders", `id=eq.${orderId}`, [["order", orderId], ["delivery-code", orderId]]);
+  const onTheWay = order?.status === "on_the_way";
+  const { data: code } = useQuery({ queryKey: ["delivery-code", orderId, onTheWay], queryFn: () => getDeliveryCode(orderId), enabled: onTheWay });
+  const { data: pickups = [] } = useQuery({ queryKey: ["pickups", orderId], queryFn: () => getOrderPickups(orderId), enabled: !!order });
+  const pins: Pin[] = [
+    ...pickups.filter((p) => p.lat != null && p.lng != null).map((p) => ({ lat: p.lat!, lng: p.lng!, label: p.name, kind: "pickup" as const })),
+    ...(order?.lat != null && order.lng != null ? [{ lat: order.lat, lng: order.lng, label: "Your delivery point", kind: "dropoff" as const }] : []),
+  ];
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 pb-16">
@@ -36,12 +44,21 @@ function OrderDetails() {
             <StatusBadge status={order.status} />
           </div>
           <p className="text-sm text-muted-foreground">M-Pesa ref {order.receipt} · {new Date(order.createdAt).toLocaleString("en-KE")}</p>
+          {onTheWay && code && (
+            <div className="mt-4 rounded-3xl bg-hero p-5 text-primary-foreground shadow-lift">
+              <p className="flex items-center gap-2 text-sm text-primary-foreground/80"><KeyRound className="size-4" /> Your delivery code</p>
+              <p className="mt-1 font-display text-5xl font-extrabold tracking-[0.3em]">{code}</p>
+              <p className="mt-1 text-sm text-primary-foreground/80">Give this code to your rider only when you receive your items.</p>
+            </div>
+          )}
+          {pins.length > 0 && <div className="mt-4"><DeliveryMap pins={pins} className="h-56" /></div>}
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <section className="rounded-2xl border bg-card p-5 shadow-card"><h2 className="mb-4 font-semibold">Tracking</h2><Timeline order={order} /></section>
             <div className="space-y-4">
               <section className="rounded-2xl border bg-card p-5 shadow-card">
                 <h2 className="mb-2 font-semibold">Delivery</h2>
                 <p className="flex items-start gap-2 text-sm"><MapPin className="mt-0.5 size-4 text-primary" />{order.location}</p>
+                {pickups.length > 0 && <p className="mt-2 text-sm text-muted-foreground">From {pickups.map((p) => p.name).join(", ")}</p>}
                 <p className="mt-2 flex items-start gap-2 text-sm"><Bike className="mt-0.5 size-4 text-primary" />{order.riderName ? <span>{order.riderName}{order.riderPhone && <> · <a className="underline" href={`tel:+${order.riderPhone}`}>{order.riderPhone}</a></>}</span> : <span className="text-muted-foreground">A rider will be assigned once your items are ready.</span>}</p>
               </section>
               <section className="rounded-2xl border bg-card p-5 shadow-card">

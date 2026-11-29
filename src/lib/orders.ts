@@ -1,15 +1,17 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Address } from "@/lib/delivery";
 import { STATUS_FLOW, type Order, type OrderStatus } from "@/lib/store";
 
-export type CloudOrder = Order & { riderName: string | null; riderPhone: string | null; riderUserId: string | null };
+export type CloudOrder = Order & { riderName: string | null; riderPhone: string | null; riderUserId: string | null; landmark: string; lat: number | null; lng: number | null };
 
-const SELECT = "id, customer_name, phone, location, total, status, receipt, rider_id, rider_name, rider_phone, created_at, order_items(product_id, seller_id, name, price, qty, ready), order_status_history(status, at)";
+const SELECT = "id, customer_name, phone, location, total, status, receipt, rider_id, rider_name, rider_phone, created_at, address_landmark, delivery_lat, delivery_lng, order_items(product_id, seller_id, name, price, qty, ready), order_status_history(status, at)";
 
 type Row = {
   id: string; customer_name: string; phone: string; location: string; total: number; status: string; receipt: string;
   rider_id: string | null; rider_name: string | null; rider_phone: string | null; created_at: string;
+  address_landmark: string; delivery_lat: number | null; delivery_lng: number | null;
   order_items: { product_id: string; seller_id: string; name: string; price: number; qty: number; ready: boolean }[];
   order_status_history: { status: string; at: string }[];
 };
@@ -20,6 +22,7 @@ function map(r: Row): CloudOrder {
   return {
     id: r.id, customer: r.customer_name, phone: r.phone, location: r.location, total: r.total, status: asStatus(r.status), receipt: r.receipt,
     createdAt: new Date(r.created_at).getTime(), riderName: r.rider_name, riderPhone: r.rider_phone, riderUserId: r.rider_id,
+    landmark: r.address_landmark, lat: r.delivery_lat, lng: r.delivery_lng,
     items: r.order_items.map((i) => ({ productId: i.product_id, sellerId: i.seller_id, name: i.name, price: i.price, qty: i.qty, ready: i.ready })),
     history: r.order_status_history.map((h) => ({ status: asStatus(h.status), at: new Date(h.at).getTime() })).sort((a, b) => a.at - b.at),
   };
@@ -68,10 +71,35 @@ export const adminAssignRider = (orderId: string, riderId: string | null) =>
 export const adminUpsertRider = (r: { email: string; name: string; phone: string; zone: string; active: boolean }) =>
   rpc(supabase.rpc("admin_upsert_rider", { p_email: r.email, p_name: r.name, p_phone: r.phone, p_zone: r.zone, p_active: r.active }));
 
-export async function placeCloudOrder(input: { customer: string; phone: string; location: string; receipt: string; items: { productId: string; qty: number }[] }) {
-  const { data, error } = await supabase.rpc("place_order", { p_customer_name: input.customer, p_phone: input.phone, p_location: input.location, p_receipt: input.receipt, p_items: input.items });
+export async function placeCloudOrder(input: { customer: string; phone: string; address: Address; receipt: string; items: { productId: string; qty: number }[] }) {
+  const a = input.address;
+  const { data, error } = await supabase.rpc("place_order_v2", { p_customer_name: input.customer, p_phone: input.phone, p_area: a.area, p_street: a.street, p_building: a.building, p_landmark: a.landmark, p_lat: a.lat as number, p_lng: a.lng as number, p_receipt: input.receipt, p_items: input.items });
   if (error) throw new Error(error.message);
   return data as string;
+}
+
+export type Pickup = { sellerId: string; name: string; location: string; phone: string; lat: number | null; lng: number | null };
+export async function getOrderPickups(orderId: string): Promise<Pickup[]> {
+  const { data, error } = await supabase.rpc("get_order_pickups", { p_order_id: orderId });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ sellerId: r.seller_id, name: r.name, location: r.location, phone: r.phone, lat: r.lat, lng: r.lng }));
+}
+/** Customer only, while the order is on the way. */
+export async function getDeliveryCode(orderId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("get_delivery_code", { p_order_id: orderId });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+/** Returns -1 when delivered, otherwise tries left. */
+export async function confirmDelivery(orderId: string, code: string): Promise<number> {
+  const { data, error } = await supabase.rpc("confirm_delivery", { p_order_id: orderId, p_code: code });
+  if (error) throw new Error(error.message);
+  return data as number;
+}
+export async function listMyPayouts(): Promise<{ amount: number; createdAt: string }[]> {
+  const { data, error } = await supabase.from("rider_payouts").select("amount, created_at").order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map((p) => ({ amount: p.amount, createdAt: p.created_at }));
 }
 
 export async function markCloudItemsReady(orderId: string) {
