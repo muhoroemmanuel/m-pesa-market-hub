@@ -5,7 +5,8 @@ import { Bike, CheckCircle2, KeyRound, LoaderCircle, MapPin, MessageCircle, Navi
 import { toast } from "sonner";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/store";
 import { advanceDelivery, claimOrder, confirmDelivery, getOrderPickups, listMyPayouts, listRiders, listVisibleOrders, setRiderAvailability, useLiveTable, type CloudOrder } from "@/lib/orders";
-import { directionsUrl, earnings, PER_DROP, whatsappUrl } from "@/lib/delivery";
+import { directionsUrl, earnings, PER_DROP, pickupPins, whatsappUrl } from "@/lib/delivery";
+import { normalizePhone } from "@/lib/mpesa";
 import { DeliveryMap, type Pin } from "@/components/soko/DeliveryMap";
 import { Input } from "@/components/ui/input";
 import { kes } from "@/lib/format";
@@ -22,6 +23,8 @@ export const Route = createFileRoute("/_authenticated/delivery")({
       { name: "description", content: "Riders claim and deliver Soko orders and track daily earnings." },
       { property: "og:title", content: "Delivery Panel — Soko" },
       { property: "og:description", content: "Riders claim and deliver Soko orders and track daily earnings." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: DeliveryPanel,
@@ -104,28 +107,30 @@ function DeliveryPanel() {
 
 function CodeForm({ orderId, onDone }: { orderId: string; onDone: () => void }) {
   const [code, setCode] = useState("");
+  const [locked, setLocked] = useState(false);
   const m = useMutation({
     mutationFn: () => confirmDelivery(orderId, code),
     onSuccess: (left) => {
       if (left < 0) { toast.success(`${orderId} delivered — ${kes(PER_DROP)} earned`); onDone(); }
-      else { toast.error(left > 0 ? `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left` : "Wrong code. No tries left — contact an admin"); setCode(""); }
+      else { setLocked(left === 0); toast.error(left > 0 ? `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left` : "Wrong code. No tries left — contact an admin"); setCode(""); }
     },
     onError: (e) => toast.error(e.message),
   });
   return (
-    <form className="mt-4 rounded-2xl bg-muted p-3" onSubmit={(e) => { e.preventDefault(); if (code.length === 4) m.mutate(); }}>
+    <form className="mt-4 rounded-2xl bg-muted p-3" onSubmit={(e) => { e.preventDefault(); if (code.length === 4 && !locked && !m.isPending) m.mutate(); }}>
       <label htmlFor={`code-${orderId}`} className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-primary" /> Customer's delivery code</label>
-      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-        <Input id={`code-${orderId}`} inputMode="numeric" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="4 digits" className="h-12 text-center text-lg tracking-[0.5em]" />
-        <Button type="submit" size="lg" className="h-12 rounded-xl" disabled={code.length !== 4 || m.isPending}>Confirm delivered</Button>
+      <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <Input id={`code-${orderId}`} inputMode="numeric" maxLength={4} disabled={locked || m.isPending} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="4 digits" className="h-12 text-center text-lg" />
+        <Button type="submit" size="lg" className="h-12 rounded-xl" disabled={locked || code.length !== 4 || m.isPending}>Confirm delivered</Button>
       </div>
+      {locked && <p role="alert" className="mt-2 text-sm text-destructive">No attempts left. Contact an administrator.</p>}
     </form>
   );
 }
 
 function ContactLinks({ phone }: { phone: string }) {
   if (!phone) return null;
-  const tel = phone.replace(/\D/g, "");
+  const tel = normalizePhone(phone);
   return (
     <span className="flex flex-wrap gap-3">
       <a href={`tel:+${tel}`} className="inline-flex items-center gap-1 font-semibold text-primary"><Phone className="size-4" /> Call</a>
@@ -142,7 +147,7 @@ function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?
   const { data: pickups = [] } = useQuery({ queryKey: ["pickups", o.id], queryFn: () => getOrderPickups(o.id) });
   const toPickup = o.status === "ready";
   const pins: Pin[] = [
-    ...pickups.filter((p) => p.lat != null && p.lng != null).map((p) => ({ lat: p.lat!, lng: p.lng!, label: p.name, kind: "pickup" as const })),
+    ...pickupPins(pickups),
     ...(o.lat != null && o.lng != null ? [{ lat: o.lat, lng: o.lng, label: o.customer, kind: "dropoff" as const }] : []),
   ];
   return (
@@ -157,7 +162,7 @@ function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?
           const items = o.items.filter((i) => i.sellerId === p.sellerId);
           return (
             <li key={p.sellerId} className={`rounded-2xl border p-3 ${toPickup ? "border-primary/40 bg-primary/5" : "opacity-70"}`}>
-              <p className="flex items-center gap-2 font-semibold"><Store className="size-4 shrink-0 text-green-600" /> Pick up {pickups.length > 1 ? `${idx + 1}/${pickups.length}` : ""} · {p.name}</p>
+              <p className="flex items-center gap-2 font-semibold"><Store className="size-4 shrink-0 text-primary" /> Pick up {pickups.length > 1 ? `${idx + 1}/${pickups.length}` : ""} · {p.name}</p>
               <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{p.location || "Address not set — call the shop"}</p>
               <p className="mt-1 flex items-start gap-2"><Package className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
               {detailed && <div className="mt-2 flex flex-wrap items-center gap-3"><ContactLinks phone={p.phone} />{(p.location || p.lat != null) && <DirectionsButton lat={p.lat} lng={p.lng} text={p.location} label="Directions to shop" />}</div>}
@@ -165,7 +170,7 @@ function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?
           );
         })}
         <li className={`rounded-2xl border p-3 ${!toPickup ? "border-primary/40 bg-primary/5" : ""}`}>
-          <p className="flex items-center gap-2 font-semibold"><Bike className="size-4 shrink-0 text-blue-600" /> Deliver to {o.customer}</p>
+          <p className="flex items-center gap-2 font-semibold"><Bike className="size-4 shrink-0 text-gold" /> Deliver to {o.customer}</p>
           <p className="mt-1 flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{o.location}{o.lat != null && <span className="text-xs text-muted-foreground">(pinned)</span>}</p>
           {detailed && <div className="mt-2 flex flex-wrap items-center gap-3"><ContactLinks phone={o.phone} /><DirectionsButton lat={o.lat} lng={o.lng} text={o.location} label="Directions to customer" /></div>}
         </li>

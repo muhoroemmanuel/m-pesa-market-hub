@@ -225,7 +225,7 @@ function Storefront() {
 
       {/* Checkout */}
       <Dialog open={checkout} onOpenChange={(o) => phase !== "pending" && setCheckout(o)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
           {phase === "form" && (
             <>
               <DialogHeader className="text-left">

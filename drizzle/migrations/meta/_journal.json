@@ -71,6 +71,13 @@
       "when": 1795978949831,
       "tag": "0009_confirm_delivery_returns_tries",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796040947076,
+      "tag": "0010_harden_delivery_assignment_and_codes",
+      "breakpoints": true
     }
   ]
 }

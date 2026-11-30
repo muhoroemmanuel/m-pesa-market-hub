@@ -13,6 +13,7 @@
 - [x] Test seller registration, pending/rejected states, admin approval, and product access on desktop and mobile.
 - [x] Customer order tracking (My Orders) and live seller new-order alerts.
 - [x] Migrate delivery and admin order/rider workflows to live orders with rider accounts and automatic dispatch.
+- [ ] Resume delivery improvements: validate map pins, secure dispatch, delivery-code limits, and saved earnings; review the result.
 - [ ] End-to-end delivery flow test with the demo accounts (customer → seller → rider → delivered).
 - [ ] Seller order emails — waiting on an email domain.
 - [ ] Remove all demo accounts before going live.

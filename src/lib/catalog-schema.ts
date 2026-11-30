@@ -23,7 +23,9 @@ export const productMutationSchema = productInputSchema.extend({
 export const sellerDetailsSchema = z.object({
   name: z.string().trim().min(2, "Business name must be at least 2 characters").max(120),
   location: z.string().trim().min(2, "Add a business location").max(200),
-});
+  pickupLat: z.number().min(-90).max(90).nullable().default(null),
+  pickupLng: z.number().min(-180).max(180).nullable().default(null),
+}).refine((value) => (value.pickupLat === null) === (value.pickupLng === null), "Add both pickup coordinates");
 
 export const sellerApplicationSchema = z.object({
   businessType: z.enum(["business", "sole_trader"]),

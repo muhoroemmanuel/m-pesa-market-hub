@@ -30,5 +30,6 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Lovable Cloud is enabled for auth, database, storage, and server functions; accounts, seller catalogs, and seller application reviews use Cloud, while orders, order items/status history and seller notifications use Cloud (placed via the `place_order` database function, read through `src/lib/orders.ts`), while delivery/rider actions, admin order views, and the simulated payment log remain in `src/lib/store.ts` until a requested migration moves each workflow.
+- Accounts, catalogs, applications, orders, delivery dispatch, and rider earnings use Cloud; `src/lib/orders.ts` is the browser data boundary and database RPCs enforce transitions and assignments. Only simulated payment logs remain local.
+- Share pure address, directions, and earnings rules through `src/lib/delivery.ts`; load Leaflet dynamically in the map effect so SSR stays browser-safe and treat map labels as text, never HTML.
 - M-Pesa calls go only through `src/lib/mpesa.ts`; swap its simulated STK Push for a Daraja server function to go live.

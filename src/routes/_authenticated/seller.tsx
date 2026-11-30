@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Banknote, ImagePlus, LoaderCircle, Package, Pencil, Plus, Settings2, ShoppingBag, Trash2, TrendingUp } from "lucide-react";
+import { Banknote, ImagePlus, LoaderCircle, LocateFixed, Package, Pencil, Plus, Settings2, ShoppingBag, Trash2, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { CATEGORIES } from "@/lib/store";
 import { listSellerOrders, markCloudItemsReady, useLiveTable } from "@/lib/orders";
@@ -141,7 +141,7 @@ function SellerPanel() {
       </div>
 
       {editing && <ProductDialog key={editing.id || "new"} product={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
-      {settings && <BusinessDialog name={seller.name} location={seller.location} onClose={() => setSettings(false)} onSaved={refresh} />}
+      {settings && <BusinessDialog name={seller.name} location={seller.location} pickupLat={seller.pickupLat} pickupLng={seller.pickupLng} onClose={() => setSettings(false)} onSaved={refresh} />}
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && !deleteBusy && setDeleting(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle><AlertDialogDescription>This removes the product from your catalog. Existing order records remain unchanged.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleteBusy}>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" disabled={deleteBusy} onClick={(event) => { event.preventDefault(); void remove(); }}>{deleteBusy ? "Deleting…" : "Delete product"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
@@ -183,8 +183,17 @@ function ProductDialog({ product, onClose, onSaved }: { product: SellerProduct; 
   return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto"><DialogHeader><DialogTitle className="font-display text-2xl">{product.id ? "Edit product" : "New product"}</DialogTitle></DialogHeader><div className="space-y-3"><label className="flex aspect-video cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed bg-muted">{current.image ? <img src={current.image} alt="Product preview" className="size-full object-cover" /> : <span className="flex flex-col items-center text-sm text-muted-foreground"><ImagePlus className="mb-1 size-6" /> Upload JPEG, PNG, WebP or AVIF (max 5MB)</span>}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} /></label><div><Label htmlFor="product-name">Name</Label><Input id="product-name" value={current.name} onChange={(e) => update({ name: e.target.value })} /></div><div className="grid grid-cols-2 gap-3"><div><Label htmlFor="product-price">Price (KES)</Label><Input id="product-price" type="number" min="1" value={current.price || ""} onChange={(e) => update({ price: Number(e.target.value) })} /></div><div><Label htmlFor="product-stock">Stock</Label><Input id="product-stock" type="number" min="0" value={current.stock} onChange={(e) => update({ stock: Number(e.target.value) })} /></div></div><div><Label>Category</Label><Select value={current.category} onValueChange={(value) => update({ category: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.slice(1).map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent></Select></div><div><Label htmlFor="product-description">Description</Label><Textarea id="product-description" value={current.description} onChange={(e) => update({ description: e.target.value })} /></div><Button className="h-11 w-full rounded-full" disabled={busy} onClick={() => void save()}>{busy ? "Please wait…" : product.id ? "Save changes" : "Create product"}</Button></div></DialogContent></Dialog>;
 }
 
-function BusinessDialog({ name, location, onClose, onSaved }: { name: string; location: string; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [details, setDetails] = useState({ name, location });
+function BusinessDialog({ name, location, pickupLat, pickupLng, onClose, onSaved }: { name: string; location: string; pickupLat: number | null; pickupLng: number | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [details, setDetails] = useState({ name, location, pickupLat, pickupLng });
+  const [locating, setLocating] = useState(false);
+  const locate = () => {
+    if (!navigator.geolocation) { toast.error("Location isn't available on this device"); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition((position) => {
+      setDetails((current) => ({ ...current, pickupLat: position.coords.latitude, pickupLng: position.coords.longitude }));
+      setLocating(false);
+    }, () => { setLocating(false); toast.error("Couldn't get your shop location"); }, { enableHighAccuracy: true, timeout: 10000 });
+  };
   const [busy, setBusy] = useState(false);
   const updateFn = useServerFn(updateSellerDetails);
   const save = async () => {
@@ -195,5 +204,5 @@ function BusinessDialog({ name, location, onClose, onSaved }: { name: string; lo
     catch (cause) { toast.error(cause instanceof Error ? cause.message : "Business details could not be saved"); }
     finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator. Product changes are blocked immediately if approval is suspended.</p><Button className="w-full rounded-full" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
+  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><Button variant="outline" className="w-full" disabled={busy || locating} onClick={locate}><LocateFixed />{locating ? "Finding shop…" : details.pickupLat !== null ? "Update shop map pin" : "Use current location for shop"}</Button>{details.pickupLat !== null && <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted-foreground">Shop location pinned</span><Button variant="ghost" size="sm" onClick={() => setDetails((current) => ({ ...current, pickupLat: null, pickupLng: null }))}>Remove pin</Button></div>}<p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator. Product changes are blocked immediately if approval is suspended.</p><Button className="w-full rounded-full" disabled={busy || locating} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
 }

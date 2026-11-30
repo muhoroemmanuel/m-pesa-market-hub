@@ -17,6 +17,7 @@ type SellerRow = Database["public"]["Tables"]["sellers"]["Row"];
 
 export type Catalog = { sellers: Seller[]; products: Product[] };
 export type SellerProduct = Product & { imagePath: string };
+export type SellerDetails = Seller & { pickupLat: number | null; pickupLng: number | null };
 export type SellerApplicationStatus = "pending" | "approved" | "rejected" | "suspended";
 export type SellerApplication = Seller & {
   description: string;
@@ -30,7 +31,7 @@ export type SellerApplication = Seller & {
   reviewedAt: string | null;
 };
 export type SellerWorkspace =
-  | { status: "ready"; seller: Seller; products: SellerProduct[] }
+  | { status: "ready"; seller: SellerDetails; products: SellerProduct[] }
   | { status: "not_applied"; seller: null; products: [] }
   | { status: "pending" | "rejected" | "suspended"; seller: SellerApplication; products: [] };
 
@@ -70,8 +71,8 @@ async function mapProduct(supabase: DbClient, row: ProductRow): Promise<SellerPr
   };
 }
 
-function mapSeller(row: SellerRow): Seller {
-  return { id: row.id, name: row.name, location: row.location, approved: row.approved, verified: row.verified };
+function mapSeller(row: SellerRow): SellerDetails {
+  return { id: row.id, name: row.name, location: row.location, approved: row.approved, verified: row.verified, pickupLat: row.pickup_lat, pickupLng: row.pickup_lng };
 }
 
 function mapApplication(row: SellerRow): SellerApplication {
@@ -239,7 +240,7 @@ export const updateSellerDetails = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const seller = await approvedOwnedSeller(context.supabase, context.userId);
     const { error } = await context.supabase
-      .from("sellers").update({ name: data.name, location: data.location }).eq("id", seller.id).eq("owner_user_id", context.userId);
+      .from("sellers").update({ name: data.name, location: data.location, pickup_lat: data.pickupLat, pickup_lng: data.pickupLng }).eq("id", seller.id).eq("owner_user_id", context.userId);
     if (error) throw new Error("Business details could not be saved");
     return { ok: true as const };
   });

@@ -18,18 +18,21 @@ export type Database = {
         Row: {
           attempts: number
           code: string
+          code_hash: string | null
           created_at: string
           order_id: string
         }
         Insert: {
           attempts?: number
           code: string
+          code_hash?: string | null
           created_at?: string
           order_id: string
         }
         Update: {
           attempts?: number
           code?: string
+          code_hash?: string | null
           created_at?: string
           order_id?: string
         }
