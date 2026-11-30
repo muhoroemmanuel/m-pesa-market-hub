@@ -115,7 +115,7 @@ function AuthPage() {
               {mode !== "forgot" && (
                 <div className="mt-6 grid gap-2 sm:grid-cols-2">
                   <Button variant="outline" disabled={busy} onClick={() => void social("google")}>Continue with Google</Button>
-                  <Button variant="outline" disabled={busy} onClick={() => void social("lovable")}>Sign in with Lovable</Button>
+                  <Button variant="outline" disabled={busy} onClick={() => void social("lovable")}>Sign in with phone number</Button>
                 </div>
               )}
               {mode !== "forgot" && <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or use email<span className="h-px flex-1 bg-border" /></div>}
