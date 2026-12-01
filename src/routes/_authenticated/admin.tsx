@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Banknote, Bike, CheckCircle2, Clock3, LoaderCircle, RotateCcw, ShieldAlert, ShoppingBag, Store, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { resetDemo, useStore } from "@/lib/store";
-import { adminAssignRider, adminUpsertRider, listRiders, listVisibleOrders, useLiveTable } from "@/lib/orders";
+import { adminAssignRider, adminUpsertRider, getOrderPickups, listRiders, listVisibleOrders, useLiveTable } from "@/lib/orders";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { kes, timeAgo } from "@/lib/format";
@@ -42,6 +42,7 @@ function AdminPanel() {
   const txns = useStore((s) => s.txns);
   const { data: orders = [] } = useQuery({ queryKey: ["admin-orders"], queryFn: listVisibleOrders, enabled: !!user && isAdminRole(roles) });
   const { data: riders = [] } = useQuery({ queryKey: ["admin-riders"], queryFn: listRiders, enabled: !!user && isAdminRole(roles) });
+  const sellerQueries = useQueries({ queries: orders.map((order) => ({ queryKey: ["pickups", order.id], queryFn: () => getOrderPickups(order.id), enabled: !!user && isAdminRole(roles) })) });
   useLiveTable("orders", user && isAdminRole(roles) ? "*" : null, [["admin-orders"]]);
   useLiveTable("riders", user && isAdminRole(roles) ? "*" : null, [["admin-riders"]]);
   const [riderForm, setRiderForm] = useState({ email: "", name: "", phone: "", zone: "", active: true });
@@ -121,14 +122,40 @@ function AdminPanel() {
 
         <TabsContent value="orders" className="mt-4 space-y-3">
           {orders.length === 0 && <p className="rounded-2xl border border-dashed p-8 text-center text-muted-foreground">No orders yet.</p>}
-          {orders.map((o) => {
+          {orders.map((o, index) => {
             const dispatchable = ["ready", "picked_up", "on_the_way"].includes(o.status);
+            const sellerQuery = sellerQueries[index];
             return (
-            <div key={o.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-card md:flex-row md:items-center">
+            <div key={o.id} className="rounded-2xl border bg-card p-4 shadow-card">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center">
               <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="font-semibold">{o.id}</span><StatusBadge status={o.status} /></div><p className="truncate text-sm text-muted-foreground">{o.customer} · {o.location} · {timeAgo(o.createdAt)}{o.riderName ? ` · Rider: ${o.riderName}` : ""}</p></div>
               <span className="font-display font-bold">{kes(o.total)}</span>
               <Select value={o.riderUserId ?? ""} onValueChange={(v) => void assign(o.id, v)} disabled={!dispatchable}><SelectTrigger className="w-full rounded-full md:w-48"><SelectValue placeholder={o.status === "paid" ? "Waiting on seller" : "Assign rider"} /></SelectTrigger><SelectContent>{riders.filter((r) => r.isActive).map((r) => <SelectItem key={r.userId} value={r.userId}>{r.name}{r.isAvailable ? "" : " (off duty)"}</SelectItem>)}</SelectContent></Select>
               {o.status === "ready" && !o.riderUserId && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void assign(o.id, null)}>Auto-assign</Button>}
+              </div>
+              <section aria-label={`Sellers for ${o.id}`} className="mt-4 border-t pt-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold"><Store className="size-4 text-primary" /> Seller details</h3>
+                {sellerQuery?.isPending && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading seller details…</p>}
+                {sellerQuery?.isError && <p role="alert" className="mt-2 text-sm text-destructive">Seller details could not be loaded. <Button variant="link" size="sm" onClick={() => void sellerQuery.refetch()}>Try again</Button></p>}
+                {sellerQuery?.isSuccess && <ul className="mt-2 divide-y">
+                  {[...new Set(o.items.map((item) => item.sellerId))].map((sellerId) => {
+                    const seller = sellerQuery.data.find((s) => s.sellerId === sellerId);
+                    const items = o.items.filter((item) => item.sellerId === sellerId);
+                    return <li key={sellerId} className="grid min-w-0 gap-3 py-3 text-sm sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold">{seller?.name ?? "Seller details unavailable"}</p>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{seller?.location || "Pickup address not provided"}</p>
+                        <p className="mt-1 break-words text-muted-foreground">Phone: {seller?.phone || "Not provided"}</p>
+                        {!seller && <p className="mt-1 break-all text-xs text-muted-foreground">Seller ID: {sellerId}</p>}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium">{items.every((item) => item.ready) ? "Ready for pickup" : "Preparing items"}</p>
+                        <ul className="mt-1 space-y-1 text-muted-foreground">{items.map((item) => <li key={item.productId} className="break-words">{item.qty} × {item.name}</li>)}</ul>
+                      </div>
+                    </li>;
+                  })}
+                </ul>}
+              </section>
             </div>);
           })}
         </TabsContent>
