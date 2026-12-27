@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bike, KeyRound, LoaderCircle, MapPin } from "lucide-react";
+import { ArrowLeft, Bike, KeyRound, LoaderCircle, MapPin, RadioTower } from "lucide-react";
 import { getDeliveryCode, getOrder, getOrderPickups, orderSubtotal, useLiveTable } from "@/lib/orders";
 import { DeliveryMap, type Pin } from "@/components/soko/DeliveryMap";
-import { pickupPins } from "@/lib/delivery";
+import { formatAge, pickupPins } from "@/lib/delivery";
+import { useLiveRiderPosition } from "@/hooks/use-live-rider";
 import { normalizePhone } from "@/lib/mpesa";
 import { kes } from "@/lib/format";
 import { StatusBadge, Timeline } from "@/components/soko/Timeline";
@@ -29,9 +30,13 @@ function OrderDetails() {
   const onTheWay = order?.status === "on_the_way";
   const { data: code } = useQuery({ queryKey: ["delivery-code", orderId, onTheWay], queryFn: () => getDeliveryCode(orderId), enabled: onTheWay });
   const { data: pickups = [] } = useQuery({ queryKey: ["pickups", orderId], queryFn: () => getOrderPickups(orderId), enabled: !!order });
+  // Live rider GPS: broadcast updates + persisted last-known position polling.
+  const liveEnabled = !!order?.riderUserId && order.status !== "delivered";
+  const riderPos = useLiveRiderPosition(orderId, liveEnabled);
   const pins: Pin[] = [
     ...pickupPins(pickups),
     ...(order?.lat != null && order.lng != null ? [{ lat: order.lat, lng: order.lng, label: "Your delivery point", kind: "dropoff" as const }] : []),
+    ...(riderPos ? [{ lat: riderPos.lat, lng: riderPos.lng, label: "Your rider (live)", kind: "rider" as const, accuracy: riderPos.accuracy }] : []),
   ];
 
   return (
@@ -62,6 +67,16 @@ function OrderDetails() {
                 <p className="flex items-start gap-2 text-sm"><MapPin className="mt-0.5 size-4 text-primary" />{order.location}</p>
                 {pickups.length > 0 && <p className="mt-2 text-sm text-muted-foreground">From {pickups.map((p) => p.name).join(", ")}</p>}
                 <p className="mt-2 flex items-start gap-2 text-sm"><Bike className="mt-0.5 size-4 text-primary" />{order.riderName ? <span>{order.riderName}{order.riderPhone && <> · <a className="underline" href={`tel:+${normalizePhone(order.riderPhone)}`}>{order.riderPhone}</a></>}</span> : <span className="text-muted-foreground">A rider will be assigned once your items are ready.</span>}</p>
+                {order.riderUserId && (
+                  <p className="mt-2 flex items-start gap-2 text-sm">
+                    <RadioTower className="mt-0.5 size-4 shrink-0 text-primary" />
+                    {riderPos ? (
+                      <span>Your rider is sharing live location · ±{Math.round(riderPos.accuracy)}m · updated {formatAge(riderPos.timestamp)}</span>
+                    ) : (
+                      <span className="text-muted-foreground">Waiting for your rider to share live location…</span>
+                    )}
+                  </p>
+                )}
               </section>
               <section className="rounded-2xl border bg-card p-5 shadow-card">
                 <h2 className="mb-2 font-semibold">Items</h2>

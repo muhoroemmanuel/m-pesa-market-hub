@@ -36,7 +36,9 @@ export const sellerApplicationSchema = z.object({
     .regex(/^[a-zA-Z0-9 .\/-]+$/, "Use only letters, numbers, spaces, dots, slashes, or hyphens"),
   description: z.string().trim().min(20, "Describe your shop in at least 20 characters").max(2000),
   productsOffered: z.string().trim().min(3, "List the products you sell").max(500),
-});
+  pickupLat: z.number().min(-90).max(90).nullable().default(null),
+  pickupLng: z.number().min(-180).max(180).nullable().default(null),
+}).refine((value) => (value.pickupLat === null) === (value.pickupLng === null), "Add both pickup coordinates");
 
 export const sellerReviewSchema = z.object({
   sellerId: z.string().trim().min(1).max(100),

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Building2, CheckCircle2, Clock3, FileText, LoaderCircle, Mail, MapPin, PackageSearch, ShieldCheck, Store, XCircle } from "lucide-react";
@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { LocationPicker } from "@/components/soko/LocationPicker";
+import { composePlaceLine, type ResolvedPlace } from "@/lib/reverse-geocode";
 
 const DRAFT_KEY = "soko-seller-application-draft";
 const emptyForm: SellerApplicationInput = {
@@ -23,6 +25,8 @@ const emptyForm: SellerApplicationInput = {
   registrationNumber: "",
   description: "",
   productsOffered: "",
+  pickupLat: null,
+  pickupLng: null,
 };
 
 export const Route = createFileRoute("/register-seller")({
@@ -77,9 +81,23 @@ function RegisterSellerPage() {
         registrationNumber: seller.registrationNumber,
         description: seller.description,
         productsOffered: seller.productsOffered,
+        pickupLat: (seller as { pickupLat?: number | null }).pickupLat ?? null,
+        pickupLng: (seller as { pickupLng?: number | null }).pickupLng ?? null,
       });
     }
   }, [workspace]);
+
+  // Auto-fill the shop location line from the pickup pin's reverse-geocoded
+  // address, without overwriting text the seller typed manually.
+  const autoLocationRef = useRef("");
+  const applyResolvedPlace = (place: ResolvedPlace | null) => {
+    if (!place) return;
+    const line = composePlaceLine(place);
+    if (!line) return;
+    const prevAuto = autoLocationRef.current;
+    autoLocationRef.current = line;
+    setForm((f) => (!f.location.trim() || f.location === prevAuto ? { ...f, location: line } : f));
+  };
 
   const update = <K extends keyof SellerApplicationInput>(key: K, value: SellerApplicationInput[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -165,6 +183,7 @@ function RegisterSellerPage() {
               busy={busy}
               error={error}
               onSubmit={submit}
+              onPlaceResolved={applyResolvedPlace}
             />
           )}
         </section>
@@ -204,9 +223,10 @@ type FormProps = {
   busy: boolean;
   error: string;
   onSubmit: (event: FormEvent) => void;
+  onPlaceResolved: (place: ResolvedPlace | null) => void;
 };
 
-function ApplicationForm({ form, update, account, setAccount, showAccount, rejected, busy, error, onSubmit }: FormProps) {
+function ApplicationForm({ form, update, account, setAccount, showAccount, rejected, busy, error, onSubmit, onPlaceResolved }: FormProps) {
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-xl">
       <h2 className="text-3xl font-extrabold">{rejected ? "Correct and resubmit" : "Register as Seller"}</h2>
@@ -219,7 +239,7 @@ function ApplicationForm({ form, update, account, setAccount, showAccount, rejec
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <div><Label htmlFor="application-shop-name">Shop / business name</Label><div className="relative"><Store className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input id="application-shop-name" className="pl-9" value={form.name} onChange={(e) => update("name", e.target.value)} required /></div></div>
-        <div><Label htmlFor="application-location">Shop location / pickup address</Label><div className="relative"><MapPin className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input id="application-location" className="pl-9" value={form.location} onChange={(e) => update("location", e.target.value)} placeholder="Town, street or building" required /></div></div>
+        <div><Label htmlFor="application-location">Shop location / pickup address</Label><div className="relative"><MapPin className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input id="application-location" className="pl-9" value={form.location} onChange={(e) => update("location", e.target.value)} placeholder="Town, street or building" required /></div></div><div><Label>Shop pickup pin — confirm on the map (riders navigate here)</Label><div className="mt-1"><LocationPicker value={form.pickupLat != null && form.pickupLng != null ? { lat: form.pickupLat, lng: form.pickupLng, accuracy: null, source: "manual" } : null} onChange={(pin) => { update("pickupLat", pin?.lat ?? null); update("pickupLng", pin?.lng ?? null); }} requireAccuracyM={50} onPlaceResolved={onPlaceResolved} /></div></div>
         <div><Label htmlFor="application-phone">Business phone</Label><Input id="application-phone" value={form.phone} onChange={(e) => update("phone", e.target.value)} autoComplete="tel" placeholder="2547XXXXXXXX" required /></div>
         <div><Label htmlFor="application-registration">{form.businessType === "business" ? "Business registration number" : "National ID or KRA PIN"}</Label><Input id="application-registration" value={form.registrationNumber} onChange={(e) => update("registrationNumber", e.target.value)} placeholder={form.businessType === "business" ? "e.g. CPR/2026/123456" : "National ID or KRA PIN"} required /></div>
       </div>

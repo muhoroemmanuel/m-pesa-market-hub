@@ -15,7 +15,7 @@ type DbClient = SupabaseClient<Database>;
 type ProductRow = Database["public"]["Tables"]["products"]["Row"];
 type SellerRow = Database["public"]["Tables"]["sellers"]["Row"];
 
-export type Catalog = { sellers: Seller[]; products: Product[] };
+export type Catalog = { sellers: SellerDetails[]; products: Product[] };
 export type SellerProduct = Product & { imagePath: string };
 export type SellerDetails = Seller & { pickupLat: number | null; pickupLng: number | null };
 export type SellerApplicationStatus = "pending" | "approved" | "rejected" | "suspended";
@@ -173,6 +173,13 @@ export const submitSellerApplication = createServerFn({ method: "POST" })
       p_business_type: data.businessType,
     });
     if (error || !sellerId) throw new Error("Your application could not be submitted. Please review your details and try again.");
+    // The RPC has no pickup params (and RLS only allows updating name/location),
+    // so save the pin server-side with the admin client for the seller we just
+    // created/updated for this authenticated user. Validated by the Zod schema.
+    if (data.pickupLat != null && data.pickupLng != null) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("sellers").update({ pickup_lat: data.pickupLat, pickup_lng: data.pickupLng }).eq("id", sellerId).eq("owner_user_id", context.userId);
+    }
     return { id: sellerId };
   });
 

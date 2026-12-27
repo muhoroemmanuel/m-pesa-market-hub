@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Banknote, ImagePlus, LoaderCircle, LocateFixed, Package, Pencil, Plus, Settings2, ShoppingBag, Trash2, TrendingUp } from "lucide-react";
+import { Banknote, ImagePlus, LoaderCircle, Package, Pencil, Plus, Settings2, ShoppingBag, Trash2, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { CATEGORIES } from "@/lib/store";
 import { listSellerOrders, markCloudItemsReady, useLiveTable } from "@/lib/orders";
@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PanelHeader } from "@/components/soko/PanelHeader";
+import { LocationPicker } from "@/components/soko/LocationPicker";
+import { composePlaceLine, type ResolvedPlace } from "@/lib/reverse-geocode";
 import { Stat, StatusBadge } from "@/components/soko/Timeline";
 
 export const Route = createFileRoute("/_authenticated/seller")({
@@ -185,16 +187,18 @@ function ProductDialog({ product, onClose, onSaved }: { product: SellerProduct; 
 
 function BusinessDialog({ name, location, pickupLat, pickupLng, onClose, onSaved }: { name: string; location: string; pickupLat: number | null; pickupLng: number | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [details, setDetails] = useState({ name, location, pickupLat, pickupLng });
-  const [locating, setLocating] = useState(false);
-  const locate = () => {
-    if (!navigator.geolocation) { toast.error("Location isn't available on this device"); return; }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition((position) => {
-      setDetails((current) => ({ ...current, pickupLat: position.coords.latitude, pickupLng: position.coords.longitude }));
-      setLocating(false);
-    }, () => { setLocating(false); toast.error("Couldn't get your shop location"); }, { enableHighAccuracy: true, timeout: 10000 });
-  };
   const [busy, setBusy] = useState(false);
+  // Auto-fill the one-line location from the pin's reverse-geocoded address,
+  // without overwriting a location the seller typed manually.
+  const autoLocationRef = useRef("");
+  const applyResolvedPlace = (place: ResolvedPlace | null) => {
+    if (!place) return;
+    const line = composePlaceLine(place);
+    if (!line) return;
+    const prevAuto = autoLocationRef.current;
+    autoLocationRef.current = line;
+    setDetails((d) => (!d.location.trim() || d.location === prevAuto ? { ...d, location: line } : d));
+  };
   const updateFn = useServerFn(updateSellerDetails);
   const save = async () => {
     const parsed = sellerDetailsSchema.safeParse(details);
@@ -204,5 +208,5 @@ function BusinessDialog({ name, location, pickupLat, pickupLng, onClose, onSaved
     catch (cause) { toast.error(cause instanceof Error ? cause.message : "Business details could not be saved"); }
     finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><Button variant="outline" className="w-full" disabled={busy || locating} onClick={locate}><LocateFixed />{locating ? "Finding shop…" : details.pickupLat !== null ? "Update shop map pin" : "Use current location for shop"}</Button>{details.pickupLat !== null && <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted-foreground">Shop location pinned</span><Button variant="ghost" size="sm" onClick={() => setDetails((current) => ({ ...current, pickupLat: null, pickupLng: null }))}>Remove pin</Button></div>}<p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator. Product changes are blocked immediately if approval is suspended.</p><Button className="w-full rounded-full" disabled={busy || locating} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
+  return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="font-display text-2xl">Business details</DialogTitle></DialogHeader><div className="space-y-4"><div><Label htmlFor="business-name">Business name</Label><Input id="business-name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></div><div><Label htmlFor="business-location">Location</Label><Input id="business-location" value={details.location} onChange={(e) => setDetails({ ...details, location: e.target.value })} /></div><div><Label>Shop pickup pin — riders navigate here</Label><div className="mt-1"><LocationPicker value={details.pickupLat != null && details.pickupLng != null ? { lat: details.pickupLat, lng: details.pickupLng, accuracy: null, source: "manual" } : null} onChange={(pin) => setDetails((current) => ({ ...current, pickupLat: pin?.lat ?? null, pickupLng: pin?.lng ?? null }))} requireAccuracyM={50} onPlaceResolved={applyResolvedPlace} /></div>{details.pickupLat !== null && <Button variant="ghost" size="sm" className="mt-1" onClick={() => setDetails((current) => ({ ...current, pickupLat: null, pickupLng: null }))}>Remove pin</Button>}<p className="mt-1 text-xs text-muted-foreground">Drag the pin to your exact shop entrance. A pin is required for riders to find you.</p></div><p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">Approval and verification can only be changed by an authorised administrator. Product changes are blocked immediately if approval is suspended.</p><Button className="w-full rounded-full" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save business details"}</Button></div></DialogContent></Dialog>;
 }

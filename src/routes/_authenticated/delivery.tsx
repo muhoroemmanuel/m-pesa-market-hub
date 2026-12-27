@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Bike, CheckCircle2, KeyRound, LoaderCircle, MapPin, MessageCircle, Navigation, Package, Phone, ShieldAlert, Store, Wallet } from "lucide-react";
+import { Bike, CheckCircle2, KeyRound, LoaderCircle, MapPin, MessageCircle, Navigation, Package, Phone, RadioTower, ShieldAlert, Store, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/store";
 import { advanceDelivery, claimOrder, confirmDelivery, getOrderPickups, listMyPayouts, listRiders, listVisibleOrders, setRiderAvailability, useLiveTable, type CloudOrder } from "@/lib/orders";
-import { directionsUrl, earnings, PER_DROP, pickupPins, whatsappUrl } from "@/lib/delivery";
+import { directionsUrl, earnings, formatAge, PER_DROP, pickupPins, whatsappUrl } from "@/lib/delivery";
+import { useLiveRiderPublisher } from "@/hooks/use-live-rider";
 import { normalizePhone } from "@/lib/mpesa";
 import { DeliveryMap, type Pin } from "@/components/soko/DeliveryMap";
 import { Input } from "@/components/ui/input";
@@ -146,9 +147,13 @@ function DirectionsButton({ lat, lng, text, label }: { lat: number | null; lng: 
 function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?: React.ReactNode; detailed?: boolean }) {
   const { data: pickups = [] } = useQuery({ queryKey: ["pickups", o.id], queryFn: () => getOrderPickups(o.id) });
   const toPickup = o.status === "ready";
+  // Live sharing is opt-in per order: GPS watches only while the rider has it on.
+  const [sharing, setSharing] = useState(false);
+  const live = useLiveRiderPublisher(detailed ? o.id : null, detailed && sharing);
   const pins: Pin[] = [
     ...pickupPins(pickups),
     ...(o.lat != null && o.lng != null ? [{ lat: o.lat, lng: o.lng, label: o.customer, kind: "dropoff" as const }] : []),
+    ...(detailed && live.position ? [{ lat: live.position.lat, lng: live.position.lng, label: "You (live)", kind: "rider" as const, accuracy: live.position.accuracy }] : []),
   ];
   return (
     <div className="rounded-3xl border bg-card p-5 shadow-card">
@@ -157,6 +162,26 @@ function OrderCard({ o, children, detailed = false }: { o: CloudOrder; children?
         <StatusBadge status={o.status} />
       </div>
       {detailed && <div className="mt-4"><DeliveryMap pins={pins} /></div>}
+      {detailed && (
+        <div className="mt-3 rounded-2xl border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold"><RadioTower className="size-4 text-primary" /> Live location for customer</p>
+            <Button type="button" size="sm" variant={sharing ? "destructive" : "outline"} className="rounded-full" disabled={o.status === "delivered"} onClick={() => setSharing((v) => !v)}>
+              {sharing ? "Stop sharing" : "Share my live location"}
+            </Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {sharing
+              ? live.status === "watching" && live.position
+                ? `Sharing now · ±${Math.round(live.position.accuracy)}m · updated ${formatAge(live.position.timestamp)}`
+                : live.status === "poor-accuracy"
+                  ? "GPS is too weak to share yet — move outdoors. Your exact position is not being sent."
+                  : "Waiting for GPS… keep this page open."
+              : "Off — the customer can only see you while you share, and only on this order."}
+          </p>
+          {sharing && live.error && <p role="alert" className="mt-1 text-xs font-medium text-destructive">{live.error}</p>}
+        </div>
+      )}
       <ol className="mt-4 space-y-3 text-sm">
         {pickups.map((p, idx) => {
           const items = o.items.filter((i) => i.sellerId === p.sellerId);

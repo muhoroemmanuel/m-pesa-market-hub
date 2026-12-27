@@ -1,23 +1,47 @@
 /** Pure delivery helpers shared by checkout, rider and customer screens. */
+import { isValidPin } from "./geo";
+
+export { haversineM, formatDistance, formatAge, isInKenya, NAIROBI } from "./geo";
+
 export const PER_DROP = 150;
 export const MAX_CODE_TRIES = 5;
 
-export type Address = { area: string; street: string; building: string; landmark: string; lat: number | null; lng: number | null };
-export const emptyAddress: Address = { area: "", street: "", building: "", landmark: "", lat: null, lng: null };
+/** Pins worse than this (metres) should not be saved as a delivery/shop pin. */
+export const MAX_PIN_ACCURACY_M = 250;
+
+export type Address = {
+  area: string;
+  street: string;
+  building: string;
+  landmark: string;
+  lat: number | null;
+  lng: number | null;
+  /** Browser-reported GPS accuracy in metres, when the pin came from GPS. */
+  accuracy?: number | null;
+  /** Where the pin came from: GPS fix or a pin the user dragged on the map. */
+  source?: "gps" | "manual" | null;
+};
+export const emptyAddress: Address = { area: "", street: "", building: "", landmark: "", lat: null, lng: null, accuracy: null, source: null };
 
 export function validPin(lat: number | null, lng: number | null): boolean {
-  return lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  return isValidPin(lat, lng);
 }
 
 export function pickupPins(pickups: { lat: number | null; lng: number | null; name: string }[]) {
-  return pickups.flatMap((p) => p.lat !== null && p.lng !== null && validPin(p.lat, p.lng)
-    ? [{ lat: p.lat, lng: p.lng, label: p.name, kind: "pickup" as const }] : []);
+  return pickups.flatMap((p) =>
+    p.lat !== null && p.lng !== null && validPin(p.lat, p.lng)
+      ? [{ lat: p.lat, lng: p.lng, label: p.name, kind: "pickup" as const }]
+      : [],
+  );
 }
 
 export function addressError(a: Address): string | null {
   if (a.area.trim().length < 2) return "Enter your area or town";
   if (a.street.trim().length < 2) return "Enter your estate, road or street";
-  if ((a.lat !== null || a.lng !== null) && !validPin(a.lat, a.lng)) return "Invalid map pin — update your location";
+  if ((a.lat !== null || a.lng !== null) && !validPin(a.lat, a.lng))
+    return "Invalid map pin — update your location";
+  if (a.accuracy != null && a.accuracy > MAX_PIN_ACCURACY_M)
+    return `Pin accuracy is ±${Math.round(a.accuracy)}m — drag the pin on the map to confirm your exact spot`;
   return null;
 }
 
